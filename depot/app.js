@@ -1,6 +1,6 @@
 {
 "use strict";
-const E = Engine, { esc, lineChart, columnChart, hideTip } = Charts, $ = s => document.querySelector(s);
+const E = Engine, W = Papiere, { esc, lineChart, columnChart, hideTip } = Charts, $ = s => document.querySelector(s);
 const KEY = "depotbuch-v1", framed = window.top !== window;
 const nf = (o = {}) => new Intl.NumberFormat("de-DE", o);
 const F = { eur: nf({ style: "currency", currency: "EUR" }), eur0: nf({ style: "currency", currency: "EUR", maximumFractionDigits: 0 }), pct: nf({ style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 }), n: nf({ maximumFractionDigits: 8 }), px: nf({ style: "currency", currency: "EUR", maximumFractionDigits: 4 }) };
@@ -14,7 +14,7 @@ const num = s => { s = String(s).trim().replace(/[\s€]/g, ""); if (!s) return 
 const inp = v => v ? String(v).replace(".", ",") : "";
 
 /* ---------- Zustand ---------- */
-const blank = () => ({ v: 1, active: "all", portfolios: [{ id: "p1", name: "Mein Depot" }], assets: {}, tx: [], settings: { key: "", method: "fifo" } });
+const blank = () => ({ v: 1, auto: 1, active: "all", portfolios: [{ id: "p1", name: "Mein Depot" }], assets: {}, tx: [], settings: { key: "", method: "fifo" } });
 // Prüft fremde Daten (Import, Speicher) Feld für Feld, übernimmt nur Bekanntes
 function clean(d) {
   if (!d || d.v !== 1 || !Array.isArray(d.tx) || !Array.isArray(d.portfolios) || !d.portfolios.length || typeof d.assets !== "object") throw Error("Das ist keine Depotbuch-Sicherung.");
@@ -22,7 +22,10 @@ function clean(d) {
   s.portfolios = d.portfolios.map(p => ({ id: id(p.id), name: String(p.name || "Depot").slice(0, 60) }));
   for (const a of Object.values(d.assets)) {
     const p = {}; for (const [k, v] of Object.entries(a.p || {})) if (isD(k) && Number.isFinite(v) && v >= 0) p[k] = v;
-    s.assets[id(a.id)] = { id: a.id, name: String(a.name || "Ohne Namen").slice(0, 120), isin: String(a.isin || ""), cls: CLASSES.includes(a.cls) ? a.cls : "Aktie", sector: String(a.sector || ""), region: String(a.region || ""), src: ["twelve", "gecko"].includes(a.src) ? a.src : "manual", symbol: String(a.symbol || ""), p };
+    s.assets[id(a.id)] = { id: a.id, name: String(a.name || "Ohne Namen").slice(0, 120), isin: String(a.isin || ""), cls: CLASSES.includes(a.cls) ? a.cls : "Aktie", sector: String(a.sector || ""), region: String(a.region || ""), src: ["twelve", "gecko", "boerse"].includes(a.src) ? a.src : "manual", symbol: String(a.symbol || ""), p };
+    if (isD(a.vl)) s.assets[a.id].vl = a.vl; if (a.chk) s.assets[a.id].chk = 1;
+    // Stände von vor dem automatischen Börsenabgleich einmalig umstellen
+    if (!d.auto && !a.symbol && s.assets[a.id].src === "manual" && W.isinOk(s.assets[a.id].isin)) s.assets[a.id].src = "boerse";
   }
   s.tx = d.tx.map(t => {
     if (!s.assets[t.asset] || !s.portfolios.some(p => p.id === t.pf) || !TYPE[t.type] || !isD(t.date) || (t.type !== "dividend" && !(t.shares > 0))) throw Error("Die Sicherung enthält eine ungültige Buchung.");
@@ -93,9 +96,9 @@ function overview(el) {
     <svg class="chart" id="main" tabindex="0" role="img" aria-label="Verlauf ${name}: Gewinn ${eur(p.gain)}, Rendite ${pct(p.twr)}. Mit den Pfeiltasten einzelne Tage ablesen."></svg>
     <dl class="kpis">${kpi("Kursgewinn offen", sgn(un, eur), cost ? sgn(un / cost, pct) + " auf den Einstand" : "", cl(un))}${kpi("Realisiert", sgn(sum("realized"), eur), "seit Beginn, nach Gebühren", cl(sum("realized")))}${kpi("Dividenden", eur(sum("dividends")), "seit Beginn, vor Steuern")}${kpi("Gezahlte Steuern", eur(sum("tax")), "seit Beginn, dazu Gebühren " + eur(sum("fees")))}${kpi("Interner Zinsfuß", p.irr === null ? "–" : sgn(p.irr, pct), p.irr === null ? "erst ab einem Jahr" : "pro Jahr, " + name)}</dl>
   </div></div>
-  <section><div class="wrap"><div class="head"><h2>Positionen</h2><span class="mut sm">Kursstand je Position in der Detailansicht</span></div>
+  <section><div class="wrap"><div class="head"><h2>Positionen</h2>${feedInfo()}</div>
     <div class="scroll"><table class="hold"><thead><tr>${cols.map(([k, l]) => `<th aria-sort="${ui.sort === k ? (ui.dir > 0 ? "ascending" : "descending") : "none"}"><button data-act="sort" data-v="${k}">${l}${ui.sort === k ? (ui.dir > 0 ? " ↑" : " ↓") : ""}</button></th>`).join("")}</tr></thead><tbody>
-    ${rows.map(x => `<tr><td class="name"><button class="link" data-act="asset" data-v="${esc(x.asset)}">${esc(x.a.name)}</button><small>${esc(x.a.cls)}</small></td><td class="opt">${F.px.format(x.price)}<small class="${clp(x.day)}">${sgn(x.day, pct)}</small></td><td class="opt">${F.n.format(x.shares)}</td><td class="opt">${eur(x.cost)}<small>${F.px.format(x.cost / x.shares)} je Stück</small></td><td>${eur(x.value)}</td><td class="opt">${pct(x.share)}</td><td class="${cl(x.gain)}">${sgn(x.gain, eur)}<small class="${cl(x.gain)}">${sgn(x.gainPct, pct)}</small></td></tr>`).join("") || `<tr><td colspan="7" class="mut">Alle Positionen sind verkauft.</td></tr>`}
+    ${rows.map(x => `<tr><td class="name"><button class="link" data-act="asset" data-v="${esc(x.asset)}">${esc(x.a.name)}</button><small>${esc(x.a.cls)}<span class="mob">, ${F.px.format(x.price)} <span class="${clp(x.day)}">${sgn(x.day, pct)}</span></span></small></td><td class="opt">${F.px.format(x.price)}<small class="${clp(x.day)}">${sgn(x.day, pct)}</small></td><td class="opt">${F.n.format(x.shares)}</td><td class="opt">${eur(x.cost)}<small>${F.px.format(x.cost / x.shares)} je Stück</small></td><td>${eur(x.value)}</td><td class="opt">${pct(x.share)}</td><td class="${cl(x.gain)}">${sgn(x.gain, eur)}<small class="${cl(x.gain)}">${sgn(x.gainPct, pct)}</small></td></tr>`).join("") || `<tr><td colspan="7" class="mut">Alle Positionen sind verkauft.</td></tr>`}
     </tbody></table></div>
     ${closed.length ? `<p class="mut sm" style="margin-top:16px">Vollständig verkauft: ${closed.map(x => `<button class="link" data-act="asset" data-v="${esc(x.asset)}">${esc(x.a.name)}</button> (${sgn(x.realized + x.dividends - x.tax, eur)})`).join(", ")}</p>` : ""}
   </div></section>${allocation()}`;
@@ -155,11 +158,13 @@ function ledgerRows() {
 
 /* ---------- Daten & Einstellungen ---------- */
 function data(el) {
-  const live = Object.values(S.assets).filter(a => a.src !== "manual" && a.symbol).length;
+  const all = Object.values(S.assets), live = all.filter(a => ["twelve", "gecko"].includes(a.src) && a.symbol).length, auto = all.filter(a => a.src === "boerse").length;
   el.innerHTML = `<section><div class="wrap stackv"><h1>Daten</h1><p class="mut" style="max-width:65ch">Alles liegt nur in diesem Browser. Löschst du die Browserdaten, ist auch dein Depot weg. Lege deshalb regelmäßig eine Sicherung an.</p></div></section>
-  <section><div class="wrap two"><div class="stackv"><h2>Kurse</h2>${framed ? `<p class="mut">In dieser Vorschau sind Kursabrufe gesperrt. Kurse kannst du in der Detailansicht jeder Position von Hand eintragen.</p>` : `<p class="mut sm">Wähle in der Detailansicht einer Position die Kursquelle. Krypto läuft über CoinGecko ohne Schlüssel, Aktien und ETFs über Twelve Data mit eigenem Schlüssel. Beim Abruf erfährt der Anbieter die Symbole, nicht deine Bestände.</p>
-    <label>Twelve-Data-Schlüssel<input id="key" type="password" autocomplete="off" value="${esc(S.settings.key)}"></label>
-    <div class="acts" style="justify-content:start"><button data-act="fetch"${live ? "" : " disabled"}>Kurse abrufen (${live} ${live === 1 ? "Position" : "Positionen"})</button></div>${S.fetched ? `<p class="mut sm">Zuletzt abgerufen: ${new Date(S.fetched).toLocaleString("de-DE")}</p>` : ""}`}</div>
+  <section><div class="wrap two"><div class="stackv"><h2>Kurse</h2>${framed ? `<p class="mut">In dieser Vorschau sind Kursabrufe gesperrt. Kurse kannst du in der Detailansicht jeder Position von Hand eintragen.</p>` : `<p>${auto} ${auto === 1 ? "Position läuft" : "Positionen laufen"} automatisch über Börsenkurse, ${live} über andere Quellen.</p>
+    <p class="mut sm">Aktien und ETFs bekommen den letzten Kurs von Xetra, Tradegate oder Börse Frankfurt, mindestens 15 Minuten verzögert. Die App lädt dafür die Kursliste aller Wertpapiere, niemand erfährt also, welche du besitzt. Krypto kommt von CoinGecko; dort sind die Namen deiner Coins sichtbar, nicht die Mengen.</p>
+    <p class="mut sm">Datenquelle: Deutsche Börse AG, verzögerte Handelsdaten.</p>
+    <details><summary>Twelve Data als weitere Quelle</summary><label style="margin-top:10px">Schlüssel<input id="key" type="password" autocomplete="off" value="${esc(S.settings.key)}"></label></details>
+    <div class="acts" style="justify-content:start"><button data-act="fetch">Kurse jetzt abrufen</button></div><p class="mut sm">${feedText()}</p>`}</div>
   <div class="stackv"><h2>Berechnung</h2><label>Einstandswert bei Verkäufen<select id="method"><option value="fifo">FIFO: zuerst gekauft, zuerst verkauft</option><option value="avg">Durchschnittskurs</option></select></label><p class="mut sm">Deutsche Depotbanken rechnen nach FIFO. Alle Beträge sind in Euro.</p></div></div></section>
   <section><div class="wrap two"><div class="stackv"><h2>Depots</h2>${S.portfolios.map(p => `<div class="acts" style="justify-content:space-between"><span>${esc(p.name)} <span class="mut sm">${S.tx.filter(t => t.pf === p.id).length} Buchungen</span></span><button data-act="pf-edit" data-v="${esc(p.id)}">Bearbeiten</button></div>`).join("")}<div><button data-act="pf-edit" data-v="">Depot anlegen</button></div></div>
   <div class="stackv"><h2>Sicherung</h2><div class="acts" style="justify-content:start"><button data-act="backup">Sicherung erstellen</button><button data-act="restore">Sicherung einspielen</button><button data-act="csv">Importieren</button></div><div><button class="danger" data-act="wipe">Alle Daten löschen</button></div></div></div></section>`;
@@ -180,13 +185,128 @@ let timer;
 function toast(msg, undo) { $("#toast").innerHTML = `<div><span>${esc(msg)}</span>${undo ? `<button>Rückgängig</button>` : ""}</div>`; if (undo) $("#toast button").onclick = () => { $("#toast").innerHTML = ""; undo(); }; clearTimeout(timer); timer = setTimeout(() => $("#toast").innerHTML = "", undo ? 9000 : 6000); }
 const undoable = (msg, fn) => { const old = JSON.stringify(S); fn(); commit(); toast(msg, () => { S = JSON.parse(old); commit(); }); };
 
+/* ---------- Wertpapiere: Verzeichnis, Suche, Börsenkurse ---------- */
+let dirLoad;
+const directory = () => dirLoad ||= new Promise((ok, no) => { const s = document.createElement("script"); s.src = "wertpapiere.js"; s.onload = () => { W.laden(window.WERTPAPIERE); delete window.WERTPAPIERE; ok(); }; s.onerror = () => { dirLoad = null; s.remove(); no(Error("Verzeichnis nicht ladbar")); }; document.head.append(s); });
+const newAsset = w => ({ id: uid(), name: w.name, isin: w.isin || "", cls: w.cls, sector: w.sector || "", region: w.region || "", src: w.coin ? "gecko" : "boerse", symbol: w.coin || "", p: {}, chk: 1 });
+const known = w => Object.values(S.assets).find(a => w.coin ? a.src === "gecko" && a.symbol === w.coin : a.isin === w.isin);
+// Auswahllisten; ein abweichender alter Eintrag bleibt als eigene Option erhalten
+const picks = (id, v) => {
+  const lands = Object.values(W.LAENDER), none = "<option value=\"\">Nicht zugeordnet</option>";
+  const own = (x, l) => x && !l.includes(x) ? `<option selected>${esc(x)}</option>` : "", sel = (x, l) => l.map(y => `<option${y === x ? " selected" : ""}>${esc(y)}</option>`).join("");
+  return `<label>Sektor<select id="${id}Sec">${none}${own(v.sector, W.SEKTOREN)}${sel(v.sector, W.SEKTOREN)}</select></label><label>Region<select id="${id}Reg">${none}${own(v.region, [...W.REGIONEN, ...lands])}<optgroup label="Regionen">${sel(v.region, W.REGIONEN)}</optgroup><optgroup label="Länder">${sel(v.region, lands)}</optgroup></select></label>`;
+};
+// Fehlende Angaben bestehender Positionen einmalig aus dem Verzeichnis ergänzen; Eigenes bleibt unverändert
+async function enrich() {
+  const open = Object.values(S.assets).filter(a => !a.chk && a.isin && !a.sector && !a.region); if (!open.length || S.demo) return;
+  try { await directory(); } catch { return; }
+  for (const { id } of open) { const a = S.assets[id], w = a && W.isin(a.isin); if (!a) continue; a.chk = 1; if (w) Object.assign(a, { sector: a.sector || w.sector, region: a.region || w.region, cls: a.cls === "Aktie" ? w.cls : a.cls }); }
+  save(); compute(); if (dlg.open) dirty = true; else render();
+}
+// ISIN prüfen: Prüfziffer, dann Verzeichnis, dann offene Kennungssuche im Netz
+async function checkIsin(i) {
+  if (!W.isinOk(i)) return { why: "Diese ISIN ist ungültig, bitte auf Tippfehler prüfen." };
+  try { await directory(); } catch {}
+  const w = W.isin(i); if (w) return { hit: w };
+  if (framed) return { why: "Diese ISIN steht nicht im Verzeichnis. Die Online-Prüfung ist in der Vorschau gesperrt." };
+  try { const hit = W.ausKennung(await getJSON(`https://api.eulerpool.com/api/1/identifiers?ids=${i}`), i); return hit ? { hit } : { why: "Zu dieser ISIN wurde kein Wertpapier gefunden." }; }
+  catch { return { why: "Die ISIN ließ sich gerade nicht prüfen. Bitte später noch einmal versuchen." }; }
+}
+
+// Suchfeld mit Trefferliste; nur ein gewählter Treffer zählt
+function finder(box, changed) {
+  let pick = null, hits = [], cur = -1, run = 0, note = "";
+  const px = w => { const q = quote(w.isin); return q ? F.px.format(q.p) : ""; };
+  function search(v = "") {
+    pick = null; hits = []; cur = -1; note = "";
+    box.innerHTML = `<label>Name, ISIN oder Kürzel<input id="wQ" role="combobox" aria-expanded="false" aria-controls="wL" aria-autocomplete="list" autocomplete="off" spellcheck="false" maxlength="80" value="${esc(v)}" placeholder="z. B. Apple oder IE00B4L5Y983"></label><div id="wOut"></div>`;
+    const q = $("#wQ"); q.oninput = go;
+    q.onkeydown = e => {
+      if (["ArrowDown", "ArrowUp"].includes(e.key) && hits.length) { e.preventDefault(); cur = (cur + (e.key === "ArrowDown" ? 1 : hits.length - (cur < 0 ? 0 : 1))) % hits.length; list(); $("#w" + cur).scrollIntoView({ block: "nearest" }); }
+      else if (e.key === "Enter") { e.preventDefault(); if (hits.length) choose(hits[Math.max(cur, 0)]); }
+      else if (e.key === "Escape" && hits.length) { e.preventDefault(); hits = []; note = ""; list(); }
+    };
+    if (v) go();
+  }
+  async function go() {
+    const my = ++run, v = $("#wQ").value.trim(), code = v.toUpperCase().replace(/\s/g, ""); fail(""); cur = -1;
+    if (v.length < 2) { hits = []; note = ""; return list(); }
+    try { await directory(); } catch { if (my === run) { hits = []; note = "Das Wertpapierverzeichnis ließ sich nicht laden. Bitte prüfe die Verbindung."; list(); } return; }
+    if (my !== run || !$("#wQ")) return;
+    hits = W.suche(v, FEED?.k); note = "";
+    if (!hits.length && /^[A-Z]{2}[A-Z0-9]{10}$/.test(code)) {
+      note = "ISIN wird geprüft …"; list(); const r = await checkIsin(code); if (my !== run || !$("#wQ")) return;
+      hits = r.hit ? [r.hit] : []; note = r.why || "";
+    } else if (!hits.length) note = "Kein börsengehandeltes Wertpapier gefunden. Mit der ISIN klappt es am sichersten.";
+    list();
+  }
+  function list() {
+    const q = $("#wQ"); q.setAttribute("aria-expanded", String(!!hits.length)); if (cur >= 0) q.setAttribute("aria-activedescendant", "w" + cur); else q.removeAttribute("aria-activedescendant");
+    $("#wOut").innerHTML = (hits.length ? `<ul class="hits" id="wL" role="listbox" aria-label="Treffer">${hits.map((w, i) => `<li role="option" id="w${i}" data-i="${i}" aria-selected="${i === cur}"><b>${esc(w.name)}</b><span>${px(w)}</span><small>${[w.cls, w.isin, w.sym, w.region].filter(Boolean).map(esc).join(" · ")}</small></li>`).join("")}</ul>` : "") + (note ? `<p class="mut sm" role="status" style="margin-top:6px">${esc(note)}</p>` : "")
+      + (q.value.trim().length > 1 && !framed ? `<p style="margin-top:8px"><button type="button" id="wC">In Kryptowährungen suchen</button></p>` : "");
+    box.querySelectorAll("li").forEach(l => l.onclick = () => choose(hits[+l.dataset.i])); if ($("#wC")) $("#wC").onclick = coins;
+  }
+  async function coins() {
+    const my = ++run, v = $("#wQ").value.trim(); hits = []; note = "CoinGecko wird durchsucht …"; list();
+    try { const j = await getJSON(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(v)}`); if (my !== run || !$("#wQ")) return; hits = (j.coins || []).slice(0, 8).map(c => ({ coin: String(c.id), isin: "", name: String(c.name).slice(0, 120), sym: String(c.symbol || ""), cls: "Krypto", sector: "Krypto", region: "Welt" })); note = hits.length ? "" : "Keine Kryptowährung gefunden."; }
+    catch { if (my !== run || !$("#wQ")) return; note = "CoinGecko ist gerade nicht erreichbar."; }
+    list();
+  }
+  function choose(w) {
+    run++; pick = { ...w }; const old = known(w), q = quote(w.isin);
+    box.innerHTML = `<div class="card"><div class="head"><div><b>${esc(w.name)}</b><br><span class="mut sm">${[w.cls, w.isin && "ISIN " + w.isin, w.sym].filter(Boolean).map(esc).join(" · ")}</span>${q ? `<br><span class="sm">${F.px.format(q.p)} <span class="mut">${when(q.ms)}</span></span>` : w.coin ? "" : `<br><span class="mut sm">Derzeit kein Börsenkurs vorhanden</span>`}</div><button type="button" id="wX">Ändern</button></div>
+      ${old ? `<p class="mut sm">Dieses Wertpapier ist schon in deinem Depot, die Buchung wird dort ergänzt.</p>` : `<div class="grid">${picks("w", w)}</div>`}</div>`;
+    $("#wX").onclick = () => { const n = w.name; search(n); $("#wQ").focus(); $("#wQ").select(); changed(null); };
+    if (!old) { $("#wSec").onchange = e => pick.sector = e.target.value; $("#wReg").onchange = e => pick.region = e.target.value; }
+    fail(""); $("#wX").focus(); changed(pick);
+  }
+  search(); directory().catch(() => {});
+  if (!FEED) refresh(true).then(() => { if (!FEED || !box.isConnected) return; if (pick) changed(pick); else if (hits.length) list(); });
+  return { pick: () => pick };
+}
+
+// Kursliste des Kursjobs (Branch „kurse“). Enthält alle gehandelten Wertpapiere, der Abruf verrät also keine Bestände.
+const FEEDURL = "https://raw.githubusercontent.com/xenon255/routine/kurse/";
+let FEED = null, feedAt = 0, feedErr = "", feeding = null, dirty = false;
+const quote = i => { const x = i && FEED?.k && Object.hasOwn(FEED.k, i) ? FEED.k[i] : null; return x ? { p: x[0], ms: x[1] * 6e4 } : null; };
+const when = ms => { const d = new Date(ms), t = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); return E.iso(E.today()) === E.iso(Math.floor(ms / 864e5)) ? `heute, ${t} Uhr` : `${d.toLocaleDateString("de-DE")}, ${t} Uhr`; };
+const stamp = (a, d) => { const q = a.src === "boerse" && quote(a.isin); return q && Math.floor(q.ms / 864e5) === d ? `Börse, ${when(q.ms)}` : `vom ${day(d)}`; };
+const feedText = () => FEED ? `Börsenkurse Stand ${when(Date.parse(FEED.stand + "Z"))}` : feedErr ? `Börsenkurse: ${esc(feedErr)}` : "Börsenkurse werden geladen …";
+const feedInfo = () => S.demo || framed ? `<span class="mut sm">Kursstand je Position in der Detailansicht</span>` : `<span class="fresh sm"><span class="mut">${feedText()}</span><button data-act="fetch">Aktualisieren</button></span>`;
+async function refresh(force) {
+  if (framed) return;
+  if (feeding) { await feeding; if (!force) return; }
+  if (!force && Date.now() - feedAt < 5 * 6e4) return;
+  feedAt = Date.now(); feeding = load().finally(() => feeding = null); return feeding;
+}
+async function load() {
+  let hit = false;
+  try {
+    const j = await getJSON(FEEDURL + "kurse.json", { cache: "no-cache" }); if (j.v !== 1 || !j.k) throw Error("Unerwartetes Format");
+    FEED = j; feedErr = ""; hit = true;
+    const mine = () => Object.values(S.assets).filter(a => a.src === "boerse" && a.isin);
+    if (j.vt && mine().some(a => a.vl !== j.vt)) try { // Schlusskurse seit dem letzten Besuch nachtragen
+      const v = await getJSON(FEEDURL + "verlauf.json", { cache: "no-cache" });
+      for (const a of mine()) { (Object.hasOwn(v.k, a.isin) ? v.k[a.isin] : []).forEach((p, i) => { if (p > 0 && (a.p[v.tage[i]] === undefined || a.vl && v.tage[i] > a.vl)) a.p[v.tage[i]] = p; }); a.vl = v.tage.at(-1); }
+    } catch {}
+    for (const a of mine()) { const q = quote(a.isin); if (q) a.p[E.iso(Math.floor(q.ms / 864e5))] = q.p; }
+  } catch (e) { feedErr = e.message === "Fehler 404" ? "noch keine Kursliste vorhanden" : "gerade nicht erreichbar"; }
+  const coins = Object.values(S.assets).filter(a => a.src === "gecko" && a.symbol);
+  if (coins.length) try {
+    const j = await getJSON(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent([...new Set(coins.map(a => a.symbol))].join(","))}&vs_currencies=eur`);
+    for (const { id, symbol } of coins) if (S.assets[id] && j[symbol]?.eur > 0) { S.assets[id].p[E.iso(E.today())] = j[symbol].eur; hit = true; }
+  } catch {}
+  if (hit) { save(); compute(); }
+  if (dlg.open) dirty = true; else render();
+}
+
 function txDialog(t, asset) {
   const e = t || { type: "buy", date: E.iso(E.today()), asset: asset || "", pf: S.active === "all" ? S.portfolios[0].id : S.active }, as = Object.values(S.assets).sort((a, b) => a.name.localeCompare(b.name, "de"));
   open(t ? "Buchung bearbeiten" : "Buchung erfassen", `<div class="grid">
     <label>Art<select id="fType">${Object.entries(TYPE).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label><label>Datum<input id="fDate" type="date" max="${E.iso(E.today())}" value="${e.date}"></label>
     ${S.portfolios.length > 1 ? `<label>Depot<select id="fPf">${S.portfolios.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select></label>` : ""}</div>
-    <label>Wertpapier<select id="fAsset"><option value="">Neues Wertpapier anlegen</option>${as.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("")}</select></label>
-    <fieldset id="fNew" class="grid"><label>Name<input id="fName" maxlength="120"></label><label>ISIN (optional)<input id="fIsin" maxlength="20"></label><label>Klasse<select id="fCls">${CLASSES.map(c => `<option>${c}</option>`).join("")}</select></label></fieldset>
+    <label>Wertpapier<select id="fAsset"><option value="">Neues Wertpapier suchen</option>${as.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("")}</select></label>
+    <fieldset id="fNew" class="stackv"><div id="fFind"></div></fieldset>
     <div class="grid"><label data-for="trade">Stück<input id="fShares" inputmode="decimal" value="${inp(e.shares)}"></label><label data-for="trade">Kurs in €<input id="fPrice" inputmode="decimal" value="${inp(e.price)}"></label><label data-for="dividend">Bruttobetrag in €<input id="fAmount" inputmode="decimal" value="${inp(e.amount)}"></label><label>Gebühr in €<input id="fFee" inputmode="decimal" value="${inp(e.fee)}"></label><label>Steuer in €<input id="fTax" inputmode="decimal" value="${inp(e.tax)}"></label></div>
     ${buttons("Speichern", t ? `<button type="button" class="danger" data-act="tx-del" data-v="${esc(t.id)}">Löschen</button>` : "")}`, () => {
     const g = id => $(id).value, type = g("#fType"), n = { id: t?.id || uid(), pf: $("#fPf")?.value || e.pf, asset: g("#fAsset"), type, date: g("#fDate"), shares: 0, price: 0, amount: 0, fee: num(g("#fFee")), tax: num(g("#fTax")) };
@@ -195,39 +315,54 @@ function txDialog(t, asset) {
     if (type === "dividend") { n.amount = num(g("#fAmount")); if (!(n.amount > 0)) return fail("Bitte einen Bruttobetrag über 0 angeben."); }
     else { n.shares = num(g("#fShares")); n.price = num(g("#fPrice")); if (!(n.shares > 0)) return fail("Bitte eine Stückzahl über 0 angeben."); if (!(n.price >= 0) || !g("#fPrice").trim()) return fail("Bitte einen Kurs angeben."); }
     if (!(n.fee >= 0) || !Number.isFinite(n.tax)) return fail("Gebühr oder Steuer ist keine gültige Zahl.");
-    let fresh; if (!n.asset) { const name = g("#fName").trim(); if (!name) return fail("Bitte einen Namen für das Wertpapier angeben."); fresh = { id: uid(), name, isin: g("#fIsin").trim().toUpperCase(), cls: g("#fCls"), sector: "", region: "", src: "manual", symbol: "", p: {} }; n.asset = fresh.id; }
+    let fresh; if (!n.asset) {
+      const w = find.pick(); if (!w) return fail("Bitte das Wertpapier suchen und einen Treffer auswählen.");
+      const old = known(w); if (old) n.asset = old.id; else { fresh = newAsset(w); n.asset = fresh.id; }
+    }
     const next = S.tx.filter(x => x.id !== n.id).concat(n);
     if (oversold(next).length > oversold(S.tx).length) return fail("Damit würdest du mehr Stücke verkaufen, als zu diesem Zeitpunkt im Depot liegen.");
     if (fresh) S.assets[fresh.id] = fresh;
-    S.tx = next; dlg.close(); commit(); toast("Buchung gespeichert.");
+    S.tx = next; dlg.close(); commit(); toast("Buchung gespeichert."); if (fresh) { refresh(true); if (fresh.src === "gecko") fetchPrices(true); }
   });
   $("#fType").value = e.type; $("#fAsset").value = e.asset; if ($("#fPf")) $("#fPf").value = e.pf;
   const sync = () => { const d = $("#fType").value === "dividend"; dlg.querySelectorAll("[data-for]").forEach(l => l.hidden = (l.dataset.for === "dividend") !== d); $("#fNew").hidden = !!$("#fAsset").value; };
-  $("#fType").onchange = $("#fAsset").onchange = sync; sync();
+  $("#fType").onchange = $("#fAsset").onchange = sync;
+  // Heutiger Kurs als Vorschlag, solange das Feld leer ist oder noch der vorige Vorschlag darin steht
+  let hint = ""; const find = finder($("#fFind"), w => { const p = w && quote(w.isin)?.p; if ($("#fPrice").value !== hint) return; hint = p && $("#fDate").value === E.iso(E.today()) ? inp(p) : ""; $("#fPrice").value = hint; });
+  sync();
 }
 const oversold = tx => S.portfolios.flatMap(p => E.validate(tx.filter(t => t.pf === p.id)));
 
 function assetDialog(id) {
-  const x = C.pos.find(p => p.asset === id), a = S.assets[id], txs = E.sortTx(C.tx.filter(t => t.asset === id)), pts = E.pricePoints(a, txs), first = pts[0]?.[0], n = first === undefined ? 0 : E.today() - first + 1;
+  let a = S.assets[id]; const x = C.pos.find(p => p.asset === id), txs = E.sortTx(C.tx.filter(t => t.asset === id)), pts = E.pricePoints(a, txs), first = pts[0]?.[0], n = first === undefined ? 0 : E.today() - first + 1;
   const daily = []; for (let i = 0, k = 0; i < n; i++) { while (k + 1 < pts.length && pts[k + 1][0] <= first + i) k++; daily.push(pts[k][1]); }
   const marks = txs.filter(t => t.type !== "dividend").map(t => ({ i: E.dn(t.date) - first, up: t.type === "buy", label: `${TYPE[t.type]}: ${F.n.format(t.shares)} Stück zu ${F.px.format(t.price)}` }));
-  open(a.name, `<p class="mut sm">${[a.isin, a.cls, a.sector, a.region].filter(Boolean).map(esc).join(", ")}${pts.length ? `. Letzter Kurs ${F.px.format(pts.at(-1)[1])} vom ${day(pts.at(-1)[0])}` : ""}</p>
+  open(a.name, `<p class="mut sm">${[a.isin, a.cls, a.sector, a.region].filter(Boolean).map(esc).join(", ")}${pts.length ? `` : ""}</p>
+    ${pts.length ? `<p class="now"><b>${F.px.format(pts.at(-1)[1])}</b>${pts.at(-2)?.[1] ? ` <span class="${clp(pts.at(-1)[1] / pts.at(-2)[1] - 1)}">${sgn(pts.at(-1)[1] / pts.at(-2)[1] - 1, pct)}</span>` : ""}<span class="mut sm">${stamp(a, pts.at(-1)[0])}</span></p>` : ""}
     ${n > 1 ? `<svg class="chart low" id="ac" tabindex="0" role="img" aria-label="Kursverlauf mit Käufen und Verkäufen"></svg><p class="mut sm"><span class="up">▲</span> Kauf &nbsp; <span class="down">▼</span> Verkauf</p>` : ""}
     ${x ? `<dl class="kpis">${kpi("Wert", eur(x.value), F.n.format(x.shares) + " Stück")}${kpi("Kursgewinn", sgn(x.gain, eur), sgn(x.gainPct, pct), cl(x.gain))}${kpi("Realisiert", sgn(x.realized, eur))}${kpi("Dividenden", eur(x.dividends))}</dl>` : ""}
     <h3>Kurs eintragen</h3><div class="grid"><label>Datum<input id="aDay" type="date" max="${E.iso(E.today())}" value="${E.iso(E.today())}"></label><label>Kurs in €<input id="aPrice" inputmode="decimal" placeholder="leer lassen, wenn unverändert"></label></div>
-    <h3>Stammdaten</h3><div class="grid"><label>Name<input id="aName" maxlength="120" value="${esc(a.name)}"></label><label>ISIN<input id="aIsin" value="${esc(a.isin)}"></label><label>Klasse<select id="aCls">${CLASSES.map(c => `<option${c === a.cls ? " selected" : ""}>${c}</option>`).join("")}</select></label><label>Sektor<input id="aSec" value="${esc(a.sector)}"></label><label>Region<input id="aReg" value="${esc(a.region)}"></label></div>
-    <div class="grid"><label>Kursquelle<select id="aSrc"><option value="manual">Von Hand</option><option value="twelve">Twelve Data (Aktien, ETFs)</option><option value="gecko">CoinGecko (Krypto)</option></select></label><label id="aSymL">Symbol<input id="aSym" value="${esc(a.symbol)}"></label></div>
-    ${buttons("Speichern", `<button type="button" data-act="tx-new" data-v="${esc(id)}">Buchung erfassen</button>`)}`, () => {
+    <h3>Stammdaten</h3><div class="grid"><label>Name<input id="aName" maxlength="120" value="${esc(a.name)}"></label><label>ISIN<input id="aIsin" value="${esc(a.isin)}"></label><label>Klasse<select id="aCls">${CLASSES.map(c => `<option${c === a.cls ? " selected" : ""}>${c}</option>`).join("")}</select></label>${picks("a", a)}</div>
+    <div class="grid"><label>Kursquelle<select id="aSrc"><option value="boerse">Börse (automatisch, über die ISIN)</option><option value="gecko">CoinGecko (Krypto)</option><option value="manual">Von Hand</option><option value="twelve">Twelve Data (eigener Schlüssel)</option></select></label><label id="aSymL">Symbol<input id="aSym" value="${esc(a.symbol)}"></label></div>
+    ${buttons("Speichern", `<button type="button" data-act="tx-new" data-v="${esc(id)}">Buchung erfassen</button>`)}`, async () => {
     const g = i => $(i).value.trim(), raw = g("#aPrice"), p = num(raw);
     if (!g("#aName")) return fail("Der Name darf nicht leer sein.");
     if (raw && !(p >= 0)) return fail("Der Kurs ist keine gültige Zahl.");
     if (raw && (!g("#aDay") || E.dn(g("#aDay")) > E.today())) return fail("Bitte ein Kursdatum bis heute angeben.");
-    if (g("#aSrc") !== "manual" && !g("#aSym")) return fail("Für diese Kursquelle fehlt das Symbol.");
-    Object.assign(a, { name: g("#aName"), isin: g("#aIsin").toUpperCase(), cls: g("#aCls"), sector: g("#aSec"), region: g("#aReg"), src: g("#aSrc"), symbol: g("#aSym") });
+    if (["twelve", "gecko"].includes(g("#aSrc")) && !g("#aSym")) return fail("Für diese Kursquelle fehlt das Symbol.");
+    const isin = g("#aIsin").toUpperCase(); if (g("#aSrc") === "boerse" && !isin) return fail("Für Börsenkurse fehlt die ISIN.");
+    if (isin && isin !== a.isin) {
+      if (Object.values(S.assets).some(x => x !== a && x.isin === isin)) return fail("Diese ISIN gehört schon zu einem anderen Wertpapier in deinem Depot.");
+      fail("ISIN wird geprüft …"); const w = await checkIsin(isin); if (!dlg.open || !$("#aIsin")) return;
+      if (!w.hit) return fail(w.why); delete a.vl;
+    }
+    a = S.assets[id]; if (!a) return dlg.close(); Object.assign(a, { name: g("#aName"), isin, cls: g("#aCls"), sector: g("#aSec"), region: g("#aReg"), chk: 1, src: g("#aSrc"), symbol: g("#aSym") });
     if (raw) a.p[g("#aDay")] = p;
-    dlg.close(); commit(); toast("Gespeichert.");
+    dlg.close(); commit(); toast("Gespeichert."); refresh(true);
   });
-  $("#aSrc").value = a.src; const sync = () => { const v = $("#aSrc").value; $("#aSymL").hidden = v === "manual"; $("#aSym").placeholder = v === "gecko" ? "z. B. bitcoin" : "z. B. AAPL oder SAP:XETR"; }; $("#aSrc").onchange = sync; sync();
+  $("#aSrc").value = a.src; const sync = () => { const v = $("#aSrc").value; $("#aSymL").hidden = v === "manual" || v === "boerse"; $("#aSym").placeholder = v === "gecko" ? "z. B. bitcoin" : "z. B. AAPL oder SAP:XETR"; }; $("#aSrc").onchange = sync; sync();
+  // Neue ISIN: Sektor, Region und Klasse gleich aus dem Verzeichnis übernehmen
+  $("#aIsin").oninput = async e => { const v = e.target.value.trim().toUpperCase(); if (!W.isinOk(v)) return; await directory().catch(() => {}); const w = W.isin(v); if (!w || !$("#aIsin")) return; $("#aSec").value = w.sector; $("#aReg").value = w.region; $("#aCls").value = w.cls; };
   if (n > 1) lineChart($("#ac"), { lines: [{ name: "Kurs", data: daily, color: "var(--s1)", area: 1 }], start: first, fmt: v => F.px.format(v), axis: v => F.eur0.format(v), marks });
 }
 
@@ -256,12 +391,13 @@ function importDialog(files) {
     for (const { q } of pick) {
       const why = !q.date || E.dn(q.date) > E.today() ? "Datum prüfen" : !q.name.trim() ? "Name fehlt" : q.type === "dividend" ? !(q.amount > 0) && "Bruttobetrag prüfen" : !(q.shares > 0) ? "Stückzahl prüfen" : !(q.price >= 0) && "Kurs prüfen";
       if (why || ![q.fee, q.tax].every(Number.isFinite)) return fail(`${q.name || q.isin || "Buchung"}: ${why || "Gebühr oder Steuer prüfen"}.`);
-      const a = findAsset(q, assets) || (x => assets[x.id] = x)({ id: uid(), name: q.name.trim(), isin: q.isin, cls: q.cls, sector: "", region: "", src: "manual", symbol: "", p: {} });
+      const w = q.isin ? W.isin(q.isin) : null, a = findAsset(q, assets) || (x => assets[x.id] = x)(w ? newAsset(w) : { ...newAsset({ name: q.name.trim(), isin: q.isin, cls: q.cls }), src: W.isinOk(q.isin) ? "boerse" : "manual" });
       const d = q.type === "dividend"; fresh.push({ id: uid(), pf: pf(), asset: a.id, type: q.type, date: q.date, shares: d ? 0 : q.shares, price: d ? 0 : q.price, amount: d ? q.amount : 0, fee: q.fee, tax: q.tax });
     }
     const next = S.tx.concat(fresh), over = oversold(next).length - oversold(S.tx).length;
     dlg.close();
     undoable(`${fresh.length} ${fresh.length === 1 ? "Buchung" : "Buchungen"} importiert.${over > 0 ? ` Achtung: ${over} Verkäufe übersteigen den Bestand, vermutlich fehlen Käufe.` : ""}`, () => { Object.assign(S.assets, assets); S.tx = next; });
+    refresh(true);
   });
   const pf = () => $("#iPf")?.value || S.portfolios[0].id;
   const findAsset = (q, extra = {}) => [...Object.values(S.assets), ...Object.values(extra)].find(a => q.isin && a.isin ? a.isin === q.isin : a.name === q.name);
@@ -294,22 +430,30 @@ function importDialog(files) {
     x.touched = true;
     if (!k) { x.on = e.target.checked; return; }
     x.q[k] = ["type", "date", "name"].includes(k) ? e.target.value : k === "isin" ? e.target.value.trim().toUpperCase() : num(e.target.value);
+    if (k === "isin" || k === "name") { x.hints = x.hints.filter(h => !/ISIN/.test(h)).concat(k === "isin" ? checkRow(x.q) : []); }
     if (k === "type") fields(e.target.closest("details"));
     $("#ih" + i).innerHTML = head(x);
   });
+  // Ohne gültige ISIN ist nicht sicher, welches Wertpapier gemeint ist. Eindeutige Namen werden ergänzt.
+  function checkRow(q) {
+    if (q.isin) return W.isinOk(q.isin) ? [] : ["ISIN ungültig"];
+    if (q.cls === "Krypto" || findAsset(q)) return [];
+    const w = W.name(q.name); if (w) { q.isin = w.isin; return []; }
+    return ["Wertpapier ohne ISIN, bitte ergänzen"];
+  }
   function addCSV(text, src) {
     const r = E.readTransactions(text);
     if (r.error) { failed.push(`${src}: ${r.error}`); return; }
-    for (const q of r.rows) items.push({ q, src, hints: [] });
+    for (const q of r.rows) items.push({ q, src, hints: checkRow(q) });
     if (r.skipped.length) { const by = {}; r.skipped.forEach(s => (by[s.why] ||= []).push(s.line)); notes.push(`${src}: ${r.skipped.length} Zeilen übersprungen. ` + Object.entries(by).slice(0, 8).map(([w, l]) => `${w} (Zeile ${l.slice(0, 4).join(", ")}${l.length > 4 ? " …" : ""})`).join("; ")); }
   }
   async function read(list) {
-    if (working || !list.length) return; working = true; fail(""); show();
+    if (working || !list.length) return; working = true; fail(""); show(); await directory().catch(() => {});
     for (const f of list) {
       if (!$("#iOut")) return;
       try {
         const buf = await f.slice(0, 5).arrayBuffer(), isPdf = decode(buf).startsWith("%PDF");
-        if (isPdf) { const d = Broker.parseDoc(await pdfText(f)); if (d.error) failed.push(`${f.name}: ${d.error}`); else { const { type, date, isin, name, shares, price, amount, fee, tax, cls, hints } = d; items.push({ q: { type, date, isin, name, shares, price, amount, fee, tax, cls }, src: f.name, hints }); } }
+        if (isPdf) { const d = Broker.parseDoc(await pdfText(f)); if (d.error) failed.push(`${f.name}: ${d.error}`); else { const { type, date, isin, name, shares, price, amount, fee, tax, cls, hints } = d; const q = { type, date, isin, name, shares, price, amount, fee, tax, cls }; items.push({ q, src: f.name, hints: hints.concat(checkRow(q)) }); } }
         else addCSV(decode(await f.arrayBuffer()), f.name);
       } catch (e) { failed.push(`${f.name}: ${e?.name === "PasswordException" ? "Das PDF ist passwortgeschützt." : "Die Datei ließ sich nicht lesen."}`); }
     }
@@ -319,6 +463,7 @@ function importDialog(files) {
   const drop = $("#iDrop"); drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); }; drop.ondragleave = () => drop.classList.remove("over");
   drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); read([...e.dataTransfer.files]); };
   $("#iText").oninput = e => { items = items.filter(x => x.src !== "Eingefügter Text"); failed = failed.filter(x => !x.startsWith("Eingefügter Text")); notes = notes.filter(x => !x.startsWith("Eingefügter Text")); if (e.target.value.trim()) addCSV(e.target.value, "Eingefügter Text"); mark(); show(); };
+  directory().catch(() => {});
   if ($("#iPf")) { if (S.active !== "all") $("#iPf").value = S.active; $("#iPf").onchange = () => { mark(); show(); }; }
 }
 const toCSV = () => { const q = s => `"${String(s).replace(/"/g, '""')}"`, n = v => String(v || 0).replace(".", ","); return ["Datum;Typ;ISIN;Name;Klasse;Stück;Kurs;Betrag;Gebühr;Steuer;Währung", ...E.sortTx(C.tx).map(t => { const a = S.assets[t.asset]; return [t.date, TYPE[t.type], q(a.isin), q(a.name), a.cls, n(t.shares), n(t.price), n(t.type === "dividend" ? t.amount : +(t.shares * t.price).toFixed(2)), n(t.fee), n(t.tax), "EUR"].join(";"); })].join("\n"); };
@@ -328,13 +473,14 @@ function give(title, name, text, type) {
 }
 const ask = (title, msg, ok, fn) => open(title, `<p>${esc(msg)}</p>${buttons(ok)}`, () => { dlg.close(); fn(); });
 
-/* ---------- Kursabruf ---------- */
-const getJSON = async u => { const r = await fetch(u, { signal: AbortSignal.timeout(20000) }); const j = await r.json().catch(() => null); if (!r.ok || !j || j.status === "error") throw Error(r.status === 429 || j?.code === 429 ? "Abruflimit erreicht, später erneut versuchen" : j?.code === 401 || r.status === 401 ? "Schlüssel ungültig" : j?.message || `Fehler ${r.status}`); return j; };
+/* ---------- Weitere Kursquellen ---------- */
+const getJSON = async (u, o) => { const r = await fetch(u, { ...o, signal: AbortSignal.timeout(20000) }); const j = await r.json().catch(() => null); if (!r.ok || !j || j.status === "error") throw Error(r.status === 429 || j?.code === 429 ? "Abruflimit erreicht, später erneut versuchen" : j?.code === 401 || r.status === 401 ? "Schlüssel ungültig" : j?.message || `Fehler ${r.status}`); return j; };
 async function twelve(symbol, from) { const j = await getJSON(`https://api.twelvedata.com/time_series?${new URLSearchParams({ symbol, interval: "1day", outputsize: 5000, start_date: from, apikey: S.settings.key })}`); const m = {}; for (const v of j.values || []) if (+v.close > 0) m[v.datetime.slice(0, 10)] = +v.close; if (!Object.keys(m).length) throw Error("keine Kurse gefunden"); return { m, cur: j.meta?.currency || "" }; }
 let busy = false;
-async function fetchPrices() {
-  if (busy || framed) return; busy = true; toast("Kurse werden abgerufen …");
-  const list = Object.values(S.assets).filter(a => a.src !== "manual" && a.symbol), errs = [], fx = {}; let ok = 0;
+async function fetchPrices(quiet) {
+  const list = Object.values(S.assets).filter(a => ["twelve", "gecko"].includes(a.src) && a.symbol);
+  if (busy || framed || !list.length) return; busy = true; if (!quiet) toast("Kurse werden abgerufen …");
+  const errs = [], fx = {}; let ok = 0;
   for (const a of list) try {
     const from = S.tx.filter(t => t.asset === a.id).map(t => t.date).sort()[0] || E.iso(E.today() - 365); let got = {};
     if (a.src === "gecko") { const j = await getJSON(`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(a.symbol)}/market_chart?vs_currency=eur&days=365`); for (const [ms, v] of j.prices || []) if (v > 0) got[new Date(ms).toISOString().slice(0, 10)] = v; if (!Object.keys(got).length) throw Error("keine Kurse gefunden"); }
@@ -353,7 +499,7 @@ async function fetchPrices() {
   } catch (e) { errs.push(`${a.name}: ${e.name === "TimeoutError" ? "Zeitüberschreitung" : e instanceof TypeError ? "Anbieter nicht erreichbar" : e.message}`); }
   busy = false; if (ok) S.fetched = Date.now();
   save(); compute(); if (!dlg.open) render();
-  toast(errs.length ? `${ok} von ${list.length} aktualisiert. ${errs.slice(0, 3).join("; ")}` : `${ok} ${ok === 1 ? "Position" : "Positionen"} aktualisiert.`);
+  if (!quiet || errs.length) toast(errs.length ? `${ok} von ${list.length} aktualisiert. ${errs.slice(0, 3).join("; ")}` : `${ok} ${ok === 1 ? "Position" : "Positionen"} aktualisiert.`);
 }
 
 /* ---------- Ereignisse ---------- */
@@ -363,7 +509,7 @@ const ACT = {
   sort: v => { if (ui.sort === v) ui.dir *= -1; else { ui.sort = v; ui.dir = v === "name" ? 1 : -1; } render(); }, more: () => { ui.more = 1; ledgerRows(); },
   "tx-new": v => S.demo ? ask("Eigenes Depot starten", "Du siehst gerade das Beispieldepot. Für eigene Buchungen wird es entfernt.", "Eigenes Depot starten", () => { wipe(); commit(); txDialog(); }) : txDialog(null, v),
   "tx-edit": v => txDialog(S.tx.find(t => t.id === v)), "tx-del": v => { const next = S.tx.filter(t => t.id !== v); if (oversold(next).length > oversold(S.tx).length) return fail("Ohne diesen Kauf wäre ein späterer Verkauf nicht gedeckt. Lösche zuerst den Verkauf."); dlg.close(); undoable("Buchung gelöscht.", () => { S.tx = next; }); },
-  asset: v => assetDialog(v), close: () => dlg.close(), fetch: () => fetchPrices(),
+  asset: v => assetDialog(v), close: () => dlg.close(), fetch: async () => { await refresh(true); toast(feedErr ? `Börsenkurse: ${feedErr}` : "Kurse aktualisiert."); fetchPrices(true); render(); },
   csv: () => S.demo ? ask("Eigenes Depot starten", "Für den Import wird das Beispieldepot entfernt.", "Eigenes Depot starten", () => { wipe(); commit(); importDialog(); }) : importDialog(),
   "csv-out": () => give("Buchungen als CSV", "depotbuch-buchungen.csv", "\uFEFF" + toCSV(), "text/csv"),
   backup: () => give("Sicherung", `depotbuch-${E.iso(E.today())}.json`, JSON.stringify({ ...S, settings: { ...S.settings, key: "" } }), "application/json"),
@@ -379,7 +525,7 @@ const ACT = {
 document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b) return; const { act, v } = b.dataset; ACT[act](v);
   if (!dlg.open && !b.isConnected) [...document.querySelectorAll(`[data-act="${act}"]`)].find(x => x.dataset.v === v)?.focus({ preventScroll: true }); });
 dlg.addEventListener("submit", e => { e.preventDefault(); submit?.(); });
-dlg.addEventListener("close", () => { hideTip(); if (!dlg.open) dlg.innerHTML = ""; });
+dlg.addEventListener("close", () => { hideTip(); if (!dlg.open) { dlg.innerHTML = ""; if (dirty) { dirty = false; render(); } } });
 $("#pf").onchange = e => { S.active = e.target.value; if (!S.demo) save(); compute(); render(); };
 $("#view").addEventListener("input", e => { if (e.target.id === "q") { ui.q = e.target.value; ledgerRows(); } });
 $("#view").addEventListener("change", e => { if (e.target.id === "method") { S.settings.method = e.target.value; commit(); } if (e.target.id === "key") { S.settings.key = e.target.value.trim(); save(); } });
@@ -388,6 +534,9 @@ addEventListener("hashchange", () => { render(); scrollTo(0, 0); });
 compute(); render();
 if (!framed) {
   if ("serviceWorker" in navigator && /^http/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(() => {});
-  if (Object.values(S.assets).some(a => a.src !== "manual" && a.symbol) && Date.now() - (S.fetched || 0) > 6 * 36e5) fetchPrices();
+  if (!S.demo) refresh(); enrich();
+  if (Date.now() - (S.fetched || 0) > 6 * 36e5) fetchPrices(true);
+  setInterval(() => { if (!document.hidden && !S.demo) refresh(); }, 6e4);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !S.demo) refresh(); });
 }
 }
