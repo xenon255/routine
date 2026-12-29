@@ -9,8 +9,9 @@
   <meta name="apple-mobile-web-app-title" content="Routine" />
   <title>Routine</title>
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=4.1" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon-180.png" />
+  <link rel="stylesheet" href="styles.css?v=5.0" />
 </head>
 <body>
   <main id="app">
@@ -30,6 +31,15 @@
     <button data-action="newHabit">Neue Gewohnheit</button>
     <button data-action="newGroup">Neue Gruppe</button>
     <button data-action="cancel">Abbrechen</button>
+  </dialog>
+
+  <dialog id="groupsDialog" aria-labelledby="groupsTitle">
+    <h2 id="groupsTitle">Gruppen</h2>
+    <div id="groupsList"></div>
+    <menu>
+      <button type="button" id="newGroupButton">Neue Gruppe</button>
+      <button type="button" id="closeGroupsButton">Fertig</button>
+    </menu>
   </dialog>
 
   <dialog id="formDialog">
@@ -53,6 +63,7 @@
         </div>
         <div id="monthlyFields">
           <label>Tag im Monat<input id="monthDayInput" type="number" min="1" max="31" value="1"></label>
+          <small class="field-hint">Hat ein Monat weniger Tage, zählt sein letzter Tag.</small>
         </div>
       </div>
       <button type="button" id="deleteEntityButton" class="delete-entity" hidden></button>
@@ -68,6 +79,6 @@
     <button onclick="document.getElementById('dayDialog').close()">Schließen</button>
   </dialog>
 
-  <script src="app.js?v=4.1"></script>
+  <script src="app.js?v=5.0"></script>
 </body>
 </html>
