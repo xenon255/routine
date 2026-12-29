@@ -1,5 +1,5 @@
 // Erst Netz, dann Cache. Räumt nur eigene Caches auf, damit die Routine-App im selben Origin unberührt bleibt.
-const CACHE = "depotbuch-v3";
+const CACHE = "depotbuch-v4";
 const ASSETS = ["./", "index.html", "styles.css", "engine.js", "broker.js", "papiere.js", "wertpapiere.js", "vendor/pdf.min.js", "vendor/pdf.worker.min.js", "demo.js", "charts.js", "app.js", "manifest.webmanifest", "icon.svg"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS))); });
 self.addEventListener("activate", e => e.waitUntil(Promise.all([caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("depotbuch-") && k !== CACHE).map(k => caches.delete(k)))), self.clients.claim()])));

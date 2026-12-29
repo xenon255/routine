@@ -31,6 +31,8 @@ Tests: `node --test`
 
 - **Börse (Standard):** Der Workflow `.github/workflows/depotbuch-kurse.yml` liest werktags etwa alle 15 Minuten die nach MiFID II kostenlosen, 15 Minuten verzögerten Handelsdaten der [Deutschen Börse](https://www.mds.deutsche-boerse.com/mds-en/real-time-data/Delayed-data) (Xetra, Tradegate, Frankfurt) und legt `kurse.json` und `verlauf.json` (40 Handelstage) im Branch `kurse` ab. Die App lädt immer die ganze Liste, Bestände verlassen den Browser nicht. Die Daten sind nur für nicht-kommerzielle Nutzung kostenlos.
 - **CoinGecko:** Krypto, ohne Schlüssel. **Twelve Data:** optional mit eigenem Schlüssel, Fremdwährungen werden in Euro umgerechnet. Oder Kurse von Hand eintragen.
+- **Kursentwicklung** in der Detailansicht (Tag, Woche, Monat, Jahr, gesamt): Aktien und ETFs als eingebettetes Diagramm von TradingView, erst nach Zustimmung und in einem Rahmen ohne Zugriff auf die App-Daten. Krypto über CoinGecko, der gesamte Verlauf großer Coins über Coinbase (Euro-Kurse, Bitcoin ab April 2015).
+- Bei großem Rückstand dünnt der Kursjob ältere Minuten aus, weil die Börse Abrufe von GitHub aus begrenzt.
 - Offene App: Abgleich alle fünf Minuten.
 - Läuft im Fork: `FEEDURL` in `app.js` auf das eigene Repo ändern.
 

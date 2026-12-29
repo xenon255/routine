@@ -10,10 +10,11 @@ const ticks = (lo, hi, n = 4) => { const raw = (hi - lo) / n || 1, p = 10 ** Mat
 const drawers = new WeakMap(), ro = new ResizeObserver(es => es.forEach(e => drawers.get(e.target)?.()));
 const mount = (svg, draw) => { drawers.set(svg, draw); ro.observe(svg); draw(); };
 
-// lines: [{name, data, color, dash, area}], start: Tag des ersten Punktes, marks: [{i, label, up}]
-function lineChart(svg, { lines, start, fmt, axis, marks = [], zero, surface = "var(--bg)", grid = "var(--line)" }) {
+// lines: [{name, data, color, dash, area}], start: Tag des ersten Punktes oder times: Zeitpunkte in ms, marks: [{i, label, up}]
+function lineChart(svg, { lines, start, times, fmt, axis, marks = [], zero, surface = "var(--bg)", grid = "var(--line)" }) {
   let sel = null, geo;
-  const n = lines[0].data.length, day = i => new Date((start + i) * 864e5).toLocaleDateString("de-DE", { timeZone: "UTC", day: "2-digit", month: "short", year: "numeric" });
+  const n = lines[0].data.length, short = times && times[n - 1] - times[0] < 9 * 864e5, hours = times && times[n - 1] - times[0] < 2 * 864e5;
+  const day = i => times ? new Date(times[i]).toLocaleString("de-DE", short ? { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" } : { day: "2-digit", month: "short", year: "numeric" }) : new Date((start + i) * 864e5).toLocaleDateString("de-DE", { timeZone: "UTC", day: "2-digit", month: "short", year: "numeric" });
   const draw = () => {
     const W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
     let lo = Infinity, hi = -Infinity; for (const l of lines) for (const v of l.data) { if (v < lo) lo = v; if (v > hi) hi = v; }
@@ -23,7 +24,7 @@ function lineChart(svg, { lines, start, fmt, axis, marks = [], zero, surface = "
     const X = i => L + (n > 1 ? i / (n - 1) : .5) * (W - L - R), Y = v => t + (hi - v) / (hi - lo) * (H - t - B);
     const step = Math.max(1, Math.floor(n / W)), path = d => { let s = ""; for (let i = 0; i < n; i += step) s += (s ? "L" : "M") + X(i).toFixed(1) + " " + Y(d[i]).toFixed(1); return s + "L" + X(n - 1).toFixed(1) + " " + Y(d[n - 1]).toFixed(1); };
     const k = Math.max(2, Math.min(6, Math.floor(W / 130))), xl = Array.from({ length: Math.min(k, n) }, (_, j) => Math.round(j * (n - 1) / Math.max(1, Math.min(k, n) - 1)));
-    const span = i => new Date((start + i) * 864e5).toLocaleDateString("de-DE", n > 200 ? { timeZone: "UTC", month: "short", year: "2-digit" } : { timeZone: "UTC", day: "numeric", month: "short" });
+    const span = i => times ? new Date(times[i]).toLocaleString("de-DE", hours ? { hour: "2-digit", minute: "2-digit" } : times[n - 1] - times[0] > 200 * 864e5 ? { month: "short", year: "2-digit" } : { day: "numeric", month: "short" }) : new Date((start + i) * 864e5).toLocaleDateString("de-DE", n > 200 ? { timeZone: "UTC", month: "short", year: "2-digit" } : { timeZone: "UTC", day: "numeric", month: "short" });
     geo = { X, Y, L, R, W };
     svg.innerHTML = T.map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v === 0 && zero ? "currentColor" : grid}"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${esc(axis(v))}</text>`).join("")
       + xl.map((i, j) => `<text x="${X(i)}" y="${H - 6}" text-anchor="${j === 0 ? "start" : j === xl.length - 1 ? "end" : "middle"}">${span(i)}</text>`).join("")

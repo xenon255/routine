@@ -15,3 +15,10 @@ test("Der jüngste Umsatz zählt, Tageswechsel schreibt den Schlusskurs fort", a
   tag("2026-01-07", zeile(A, 205, "2026-01-07T09:00:00Z"));
   assert.deepEqual(s.verlauf.k[B], [0, 230]); assert.equal(s.kurse.k[A][0], 205);
 });
+test("Großer Rückstand wird ausgedünnt, jüngste Minuten und Schlussauktion bleiben", async () => {
+  const { ausduennen } = await import("./kurse/holen.mjs"), l = [];
+  for (let m = 420; m < 1020; m++) for (const q of ["DETR", "DGAT"]) l.push({ q, zeit: `2026-01-05T${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}` });
+  const r = ausduennen(l, 100); assert.ok(r.length <= 100 && r.length > 90); assert.deepEqual(r.slice(-30), l.slice(-30));
+  assert.ok(r.some(a => a.q === "DETR" && a.zeit.endsWith("T16:35"))); assert.deepEqual([...r].sort((a, b) => a.zeit < b.zeit ? -1 : a.zeit > b.zeit ? 1 : 0), r);
+  assert.equal(ausduennen(l.slice(0, 50), 100).length, 50);
+});
