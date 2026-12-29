@@ -1,0 +1,39 @@
+# Holt für Depotbuch die verzögerten Börsenkurse und legt sie im Branch „kurse“ ab.
+# Der Branch besteht immer nur aus einem Commit, damit das Repo nicht wächst.
+name: Depotbuch Kurse
+on:
+  schedule:
+    - cron: "8,23,38,53 6-21 * * 1-5"
+    - cron: "17 22 * * 1-5"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/depotbuch-kurse.yml", "depot/kurse/holen.mjs"]
+permissions:
+  contents: write
+concurrency:
+  group: depotbuch-kurse
+jobs:
+  kurse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Letzten Stand holen
+        run: |
+          mkdir -p "$RUNNER_TEMP/aus"
+          if git fetch --depth 1 origin kurse; then
+            for f in kurse verlauf; do git show "FETCH_HEAD:$f.json" > "$RUNNER_TEMP/aus/$f.json" || rm -f "$RUNNER_TEMP/aus/$f.json"; done
+          fi
+      - name: Kurse abrufen
+        run: node depot/kurse/holen.mjs "$RUNNER_TEMP/aus"
+      - name: Im Branch kurse ablegen
+        run: |
+          export GIT_INDEX_FILE="$RUNNER_TEMP/index"
+          for f in kurse verlauf; do
+            git update-index --add --cacheinfo "100644,$(git hash-object -w "$RUNNER_TEMP/aus/$f.json"),$f.json"
+          done
+          tree=$(git write-tree)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git push --force origin "$(git commit-tree "$tree" -m "Kurse"):refs/heads/kurse"

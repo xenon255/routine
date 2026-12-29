@@ -88,7 +88,15 @@ summary{cursor:pointer}
 #toast button{background:none;border-color:#8b6d9a;color:#fff}
 #tip{position:fixed;z-index:10;pointer-events:none;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 11px;font-size:14px;box-shadow:0 6px 24px #0004;font-variant-numeric:tabular-nums;max-width:260px}
 #tip b{display:block}
+.now{font-size:20px;display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline}
+.hits{list-style:none;margin:6px 0 0;padding:0;border:1px solid var(--line);border-radius:10px;max-height:min(330px,42vh);overflow:auto}
+.hits li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:10px 12px;cursor:pointer;color:var(--ink);border-bottom:1px solid var(--line)}.hits li:last-child{border:0}
+.hits li[aria-selected=true],.hits li:hover{background:var(--soft)}.hits b{font-weight:600}.hits small{grid-column:1/-1;color:var(--mut);font-size:13px}
+.card{background:var(--soft);border-radius:10px;padding:14px;display:grid;gap:12px}.card .head{margin:0;align-items:start;flex-wrap:nowrap}
+.fresh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.mob{display:none}
 @media(max-width:640px){
+ .mob{display:inline}
  .bar{flex-wrap:nowrap;gap:8px}.logo{font-size:17px;flex:none}.bar select{flex:0 1 auto;padding-inline:8px}.bar .primary{flex:none;padding-inline:10px;font-size:15px}nav{gap:18px}.seg button{padding-inline:9px}
  .chart{height:230px}
  .hold thead{display:none}.hold tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding-block:12px;border-bottom:1px solid var(--line)}
