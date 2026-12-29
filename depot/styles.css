@@ -82,7 +82,7 @@ fieldset{border:0;padding:0;margin:0}
 #tip{position:fixed;z-index:10;pointer-events:none;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 11px;font-size:14px;box-shadow:0 6px 24px #0004;font-variant-numeric:tabular-nums;max-width:260px}
 #tip b{display:block}
 @media(max-width:640px){
- .bar{flex-wrap:nowrap;gap:8px}.logo{font-size:17px}.bar select{flex:0 1 auto;padding-inline:8px}.bar .primary{flex:none;padding-inline:10px;font-size:15px}nav{gap:18px}.seg button{padding-inline:9px}
+ .bar{flex-wrap:nowrap;gap:8px}.logo{font-size:17px;flex:none}.bar select{flex:0 1 auto;padding-inline:8px}.bar .primary{flex:none;padding-inline:10px;font-size:15px}nav{gap:18px}.seg button{padding-inline:9px}
  .chart{height:230px}
  .hold thead{display:none}.hold tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding-block:12px;border-bottom:1px solid var(--line)}
  .hold td{border:0;padding:0}.hold td.opt{display:none}.hold td:last-child{grid-column:2}.hold td.name{grid-row:1/3}
