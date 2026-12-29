@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Depotbuch</title>
+<meta name="claude:search" content="Portfolio-Tracker für Aktien, ETFs und Krypto. Man erfasst Käufe, Verkäufe und Dividenden oder importiert sie als CSV und sieht Depotwert, Rendite, Aufteilung und Ausschüttungen. Pflaumenfarbener Kopf mit Wertverlauf, darunter weiße Tabellen. Auch: Depot-Tracker, Investment-Tracker, Dividendentracker.">
+<meta name="theme-color" content="#2a1436">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="band top">
+  <div class="wrap bar">
+    <strong class="logo">Depotbuch</strong>
+    <select id="pf" aria-label="Depot"></select>
+    <button class="primary" data-act="tx-new">Buchung erfassen</button>
+  </div>
+  <nav class="wrap scroll" id="nav" aria-label="Bereiche"></nav>
+</header>
+<div id="note"></div>
+<main id="view"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dlg" aria-labelledby="dlgTitle"></dialog>
+<div id="tip" hidden></div>
+<script src="engine.js"></script>
+<script src="demo.js"></script>
+<script src="charts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
