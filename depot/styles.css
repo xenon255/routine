@@ -76,6 +76,13 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mut);align-content:start}l
 .acts{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}.acts .danger{margin-right:auto}
 .err{color:var(--down);font-weight:550}.err:empty{display:none}
 fieldset{border:0;padding:0;margin:0}
+.drop{border:2px dashed light-dark(#a99bb0,#6a5a73);border-radius:10px;padding:20px 16px;text-align:center;justify-items:center;cursor:pointer;font-size:16px;color:var(--ink);gap:10px}.drop.over,.drop:hover{background:var(--soft)}.drop input{max-width:100%;width:auto}
+summary{cursor:pointer}
+.imp{list-style:none;padding:0;margin:12px 0;max-height:46vh;overflow:auto;border-block:1px solid var(--line)}
+.imp li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;padding:12px 4px;border-bottom:1px solid var(--line)}.imp li:last-child{border:0}
+.imp [type=checkbox]{width:22px;height:22px;margin:2px 0;accent-color:var(--s1)}
+.imp summary>span>span,.imp em{display:block}.imp em{font-style:normal;font-size:14px}.imp summary>span{display:inline}
+.imp .grid{margin:12px 0 8px}
 #toast{position:fixed;inset:auto 16px 20px;margin-inline:auto;width:fit-content;max-width:calc(100% - 32px);z-index:9}
 #toast div{background:#2a1436;color:#fff;border:1px solid #6b4d7a;border-radius:10px;padding:10px 16px;display:flex;gap:16px;align-items:center}
 #toast button{background:none;border-color:#8b6d9a;color:#fff}

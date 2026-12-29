@@ -68,7 +68,7 @@ function render() {
     : S.demo ? `<div><div class="wrap"><span>Beispieldepot mit erfundenen Wertpapieren und simulierten Kursen.</span><button data-act="start">Eigenes Depot starten</button></div></div>` : "";
   VIEWS[r][1]($("#view"));
 }
-const empty = (h, p) => `<section><div class="wrap empty"><h2>${h}</h2><p class="mut">${p}</p><div class="acts"><button class="primary" data-act="tx-new">Buchung erfassen</button><button data-act="csv">CSV importieren</button></div></div></section>`;
+const empty = (h, p) => `<section><div class="wrap empty"><h2>${h}</h2><p class="mut">${p}</p><div class="acts"><button class="primary" data-act="tx-new">Buchung erfassen</button><button data-act="csv">Importieren</button></div></div></section>`;
 const seg = (act, cur, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${v === cur}">${l}</button>`).join("")}</div>`;
 const kpi = (l, v, sub = "", c = "") => `<div><dt>${l}</dt><dd class="${c}">${v}${sub ? `<small>${sub}</small>` : ""}</dd></div>`;
 
@@ -80,7 +80,7 @@ function rangeStart() {
   return Math.max(-1, d - C.s.start);
 }
 function overview(el) {
-  if (!C.s.value.length) { el.innerHTML = empty("Noch keine Buchungen", "Erfasse deinen ersten Kauf oder importiere die CSV-Datei deines bisherigen Trackers. Danach siehst du hier Wert, Rendite und Aufteilung."); return; }
+  if (!C.s.value.length) { el.innerHTML = empty("Noch keine Buchungen", "Erfasse deinen ersten Kauf oder importiere PDF-Abrechnungen oder den CSV-Export deines Brokers. Danach siehst du hier Wert, Rendite und Aufteilung."); return; }
   const i0 = rangeStart(), p = E.period(C.s, i0), from = Math.max(i0, 0), sum = k => C.pos.reduce((s, x) => s + x[k], 0);
   const cost = sum("cost"), un = C.total - cost, name = ui.range === "MAX" || i0 < 0 ? "seit Beginn" : `seit ${day(C.s.start + i0)}`;
   const cols = [["name", "Position"], ["price", "Kurs"], ["shares", "Bestand"], ["cost", "Einstand"], ["value", "Wert"], ["share", "Anteil"], ["gain", "Kursgewinn"]];
@@ -144,7 +144,7 @@ function analysis(el) {
 /* ---------- Buchungen ---------- */
 function ledger(el) {
   if (!C.tx.length) { el.innerHTML = empty("Noch keine Buchungen", "Käufe, Verkäufe und Dividenden erscheinen hier als Liste."); return; }
-  el.innerHTML = `<section><div class="wrap"><div class="head"><h1>Buchungen</h1><div class="acts"><button data-act="csv">CSV importieren</button><button data-act="csv-out">CSV exportieren</button></div></div>
+  el.innerHTML = `<section><div class="wrap"><div class="head"><h1>Buchungen</h1><div class="acts"><button data-act="csv">Importieren</button><button data-act="csv-out">CSV exportieren</button></div></div>
   <div class="head"><input id="q" type="search" placeholder="Name oder ISIN suchen" aria-label="Buchungen durchsuchen" value="${esc(ui.q)}">${seg("type", ui.type, [["", "Alle"], ...Object.entries(TYPE)])}</div><div id="rows"></div></div></section>`;
   ledgerRows();
 }
@@ -162,7 +162,7 @@ function data(el) {
     <div class="acts" style="justify-content:start"><button data-act="fetch"${live ? "" : " disabled"}>Kurse abrufen (${live} ${live === 1 ? "Position" : "Positionen"})</button></div>${S.fetched ? `<p class="mut sm">Zuletzt abgerufen: ${new Date(S.fetched).toLocaleString("de-DE")}</p>` : ""}`}</div>
   <div class="stackv"><h2>Berechnung</h2><label>Einstandswert bei Verkäufen<select id="method"><option value="fifo">FIFO: zuerst gekauft, zuerst verkauft</option><option value="avg">Durchschnittskurs</option></select></label><p class="mut sm">Deutsche Depotbanken rechnen nach FIFO. Alle Beträge sind in Euro.</p></div></div></section>
   <section><div class="wrap two"><div class="stackv"><h2>Depots</h2>${S.portfolios.map(p => `<div class="acts" style="justify-content:space-between"><span>${esc(p.name)} <span class="mut sm">${S.tx.filter(t => t.pf === p.id).length} Buchungen</span></span><button data-act="pf-edit" data-v="${esc(p.id)}">Bearbeiten</button></div>`).join("")}<div><button data-act="pf-edit" data-v="">Depot anlegen</button></div></div>
-  <div class="stackv"><h2>Sicherung</h2><div class="acts" style="justify-content:start"><button data-act="backup">Sicherung erstellen</button><button data-act="restore">Sicherung einspielen</button><button data-act="csv">CSV importieren</button></div><div><button class="danger" data-act="wipe">Alle Daten löschen</button></div></div></div></section>`;
+  <div class="stackv"><h2>Sicherung</h2><div class="acts" style="justify-content:start"><button data-act="backup">Sicherung erstellen</button><button data-act="restore">Sicherung einspielen</button><button data-act="csv">Importieren</button></div><div><button class="danger" data-act="wipe">Alle Daten löschen</button></div></div></div></section>`;
   $("#method").value = S.settings.method;
 }
 
@@ -231,29 +231,96 @@ function assetDialog(id) {
   if (n > 1) lineChart($("#ac"), { lines: [{ name: "Kurs", data: daily, color: "var(--s1)", area: 1 }], start: first, fmt: v => F.px.format(v), axis: v => F.eur0.format(v), marks });
 }
 
-function csvDialog() {
-  open("CSV importieren", `<p class="mut sm">Nötig sind die Spalten Datum, Typ, ISIN oder Name, Stück und Kurs. Bei Dividenden genügt der Betrag. Gebühr und Steuer sind optional. Deutsche und englische Spaltennamen werden erkannt. Nur Buchungen in Euro.</p>
-    <label>Datei<input id="cFile" type="file" accept=".csv,text/csv"></label><label>oder Inhalt einfügen<textarea id="cText" rows="5"></textarea></label>
-    ${S.portfolios.length > 1 ? `<label>In Depot<select id="cPf">${S.portfolios.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select></label>` : ""}<div id="cOut" class="sm" aria-live="polite"></div>${buttons("Importieren")}`, () => {
-    const r = check(); if (!r || !r.fresh.length) return fail(r?.error || "Es gibt keine neuen Buchungen zum Importieren.");
-    const next = S.tx.concat(r.fresh), over = oversold(next).length - oversold(S.tx).length;
-    undoable(`${r.fresh.length} Buchungen importiert.${over > 0 ? ` Achtung: ${over} Verkäufe übersteigen den Bestand, vermutlich fehlen Käufe.` : ""}`, () => { Object.assign(S.assets, r.assets); S.tx = next; }); dlg.close();
-  });
-  const pf = () => $("#cPf")?.value || S.portfolios[0].id;
-  function check() {
-    const text = $("#cText").value; fail(""); $("#cOut").textContent = ""; if (!text.trim()) return { fresh: [], error: "Bitte eine Datei wählen oder Text einfügen." };
-    const r = E.readTransactions(text), assets = {}, have = new Set(S.tx.filter(t => t.pf === pf()).map(sig)); let dup = 0;
-    if (r.error) { fail(r.error); return { fresh: [], error: r.error }; }
-    const find = q => [...Object.values(S.assets), ...Object.values(assets)].find(a => q.isin && a.isin ? a.isin === q.isin : a.name === q.name);
-    const fresh = []; for (const q of r.rows) { let a = find(q); if (!a) { a = { id: uid(), name: q.name, isin: q.isin, cls: q.cls, sector: "", region: "", src: "manual", symbol: "", p: {} }; assets[a.id] = a; }
-      const t = { id: uid(), pf: pf(), asset: a.id, type: q.type, date: q.date, shares: q.shares, price: q.price, amount: q.amount, fee: q.fee, tax: q.tax }; if (have.has(sig(t))) dup++; else fresh.push(t); }
-    $("#cOut").innerHTML = `<b>${fresh.length} neue Buchungen</b>, ${Object.keys(assets).length} neue Wertpapiere${dup ? `, ${dup} bereits vorhanden` : ""}.${r.skipped.length ? `<br>${r.skipped.length} Zeilen übersprungen: ${r.skipped.slice(0, 5).map(s => `Zeile ${s.line} (${esc(s.why)})`).join(", ")}${r.skipped.length > 5 ? " …" : ""}` : ""}`;
-    return { fresh, assets };
-  }
-  $("#cFile").onchange = async e => { const f = e.target.files[0]; if (f) { $("#cText").value = await f.text(); check(); } };
-  $("#cText").oninput = check; if ($("#cPf")) { if (S.active !== "all") $("#cPf").value = S.active; $("#cPf").onchange = check; }
+/* ---------- Import (CSV und PDF) ---------- */
+let pdfLib;
+const loadPdf = () => pdfLib ||= import("./vendor/pdf.min.js").then(m => { m.GlobalWorkerOptions.workerSrc = new URL("vendor/pdf.worker.min.js", location.href).href; return m; }).catch(e => { pdfLib = null; throw e; });
+async function pdfText(file) {
+  const lib = await loadPdf(), task = lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, stopAtErrors: false });
+  try {
+    const doc = await task.promise, out = [];
+    for (let i = 1; i <= Math.min(doc.numPages, 20); i++) { const c = await (await doc.getPage(i)).getTextContent(); out.push(Broker.toLines(c.items.filter(t => t.str !== undefined).map(t => ({ str: t.str, x: t.transform[4], y: t.transform[5], w: t.width })))); }
+    return out.join("\n");
+  } finally { task.destroy(); }
 }
-const sig = t => [t.asset, t.date, t.type, +t.shares.toFixed(6), +t.price.toFixed(4), +t.amount.toFixed(2)].join("|");
+const decode = buf => { try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { return new TextDecoder("windows-1252").decode(buf); } };
+function importDialog(files) {
+  let items = [], failed = [], notes = [], working = false; // items: { q, src, hints, on, near }
+  open("Importieren", `<p class="mut sm">CSV-Export oder PDF-Abrechnungen deines Brokers, auch mehrere auf einmal. Die Dateien werden in diesem Browser gelesen und nirgends hochgeladen.</p>
+    <label id="iDrop" class="drop"><span><b>Dateien auswählen</b> oder hierher ziehen</span><input id="iFile" type="file" multiple accept=".csv,.txt,.pdf,text/csv,application/pdf"></label>
+    <details><summary class="sm">CSV-Text einfügen</summary><label>Inhalt<textarea id="iText" rows="4"></textarea></label></details>
+    ${S.portfolios.length > 1 ? `<label>In Depot<select id="iPf">${S.portfolios.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select></label>` : ""}
+    <div id="iOut" aria-live="polite"></div>${buttons("Importieren")}`, () => {
+    if (working) return fail("Die Dateien werden noch gelesen.");
+    const pick = items.filter(x => x.on); if (!pick.length) return fail(items.length ? "Es ist keine Buchung ausgewählt." : "Bitte zuerst eine Datei wählen.");
+    const assets = {}, fresh = [];
+    for (const { q } of pick) {
+      const why = !q.date || E.dn(q.date) > E.today() ? "Datum prüfen" : !q.name.trim() ? "Name fehlt" : q.type === "dividend" ? !(q.amount > 0) && "Bruttobetrag prüfen" : !(q.shares > 0) ? "Stückzahl prüfen" : !(q.price >= 0) && "Kurs prüfen";
+      if (why || ![q.fee, q.tax].every(Number.isFinite)) return fail(`${q.name || q.isin || "Buchung"}: ${why || "Gebühr oder Steuer prüfen"}.`);
+      const a = findAsset(q, assets) || (x => assets[x.id] = x)({ id: uid(), name: q.name.trim(), isin: q.isin, cls: q.cls, sector: "", region: "", src: "manual", symbol: "", p: {} });
+      const d = q.type === "dividend"; fresh.push({ id: uid(), pf: pf(), asset: a.id, type: q.type, date: q.date, shares: d ? 0 : q.shares, price: d ? 0 : q.price, amount: d ? q.amount : 0, fee: q.fee, tax: q.tax });
+    }
+    const next = S.tx.concat(fresh), over = oversold(next).length - oversold(S.tx).length;
+    dlg.close();
+    undoable(`${fresh.length} ${fresh.length === 1 ? "Buchung" : "Buchungen"} importiert.${over > 0 ? ` Achtung: ${over} Verkäufe übersteigen den Bestand, vermutlich fehlen Käufe.` : ""}`, () => { Object.assign(S.assets, assets); S.tx = next; });
+  });
+  const pf = () => $("#iPf")?.value || S.portfolios[0].id;
+  const findAsset = (q, extra = {}) => [...Object.values(S.assets), ...Object.values(extra)].find(a => q.isin && a.isin ? a.isin === q.isin : a.name === q.name);
+  // Schon vorhanden: gleiches Wertpapier, gleicher Tag und Typ, gleiche Stückzahl bzw. gleicher Betrag
+  function mark() {
+    const pool = S.tx.filter(t => t.pf === pf()).map(t => ({ ...t }));
+    for (const x of items) { const a = findAsset(x.q), k = a ? pool.findIndex(t => t.asset === a.id && t.type === x.q.type && t.date === x.q.date && (t.type === "dividend" ? Math.abs(t.amount - x.q.amount) < .02 : Math.abs(t.shares - x.q.shares) < 1e-6)) : -1;
+      x.near = k >= 0; if (x.near) pool.splice(k, 1);
+      if (!x.touched) x.on = !x.near && !x.hints.length; }
+  }
+  const NAMES = { type: "Art", date: "Datum", name: "Name", isin: "ISIN", shares: "Stück", price: "Kurs in €", amount: "Bruttobetrag in €", fee: "Gebühr in €", tax: "Steuer in €" };
+  const total = q => q.type === "dividend" ? q.amount - q.fee - q.tax : q.type === "buy" ? q.shares * q.price + q.fee + q.tax : q.shares * q.price - q.fee - q.tax;
+  const head = x => `${esc(TYPE[x.q.type])} <b>${esc(x.q.name || "Ohne Namen")}</b><span class="mut sm">${x.q.date ? day(x.q.date) : "ohne Datum"}${x.q.type === "dividend" ? "" : `, ${F.n.format(x.q.shares || 0)} Stück zu ${F.px.format(x.q.price || 0)}`}, ${x.q.type === "buy" ? "gezahlt" : "erhalten"} ${eur(total(x.q) || 0)}</span>`;
+  function show() {
+    const flagged = items.filter(x => x.hints.length && !x.near).length, dup = items.filter(x => x.near).length, max = 200;
+    $("#iOut").innerHTML = (working ? `<p>Dateien werden gelesen …</p>` : "") + (items.length ? `<p><b>${items.length} ${items.length === 1 ? "Buchung" : "Buchungen"} erkannt</b>${flagged ? `, ${flagged} bitte prüfen` : ""}${dup ? `, ${dup} vermutlich schon vorhanden` : ""}. Übernommen wird, was angehakt ist.</p>
+      <ul class="imp">${items.slice(0, max).map((x, i) => `<li><input type="checkbox" id="ic${i}" data-i="${i}"${x.on ? " checked" : ""} aria-label="${esc(x.q.name)} übernehmen"><details data-i="${i}"${x.open ? " open" : ""}><summary><span id="ih${i}">${head(x)}</span>${x.near ? `<em>Vermutlich schon vorhanden</em>` : ""}${x.hints.length ? `<em class="down">Bitte prüfen: ${esc(x.hints.join(", "))}</em>` : ""}</summary><div class="grid"></div><p class="mut sm">${esc(x.src)}</p></details></li>`).join("")}</ul>${items.length > max ? `<p class="mut sm">Die ersten ${max} werden angezeigt. Die übrigen angehakten Buchungen werden ebenfalls übernommen.</p>` : ""}` : "")
+      + (failed.length ? `<p class="down"><b>Nicht gelesen</b></p><ul class="sm">${failed.slice(0, 30).map(f => `<li>${esc(f)}</li>`).join("")}</ul>` : "") + notes.map(n => `<p class="mut sm">${esc(n)}</p>`).join("");
+    dlg.querySelectorAll("#iOut details[open]").forEach(fields);
+  }
+  // Felder erst beim Aufklappen anlegen, damit große Importe schnell bleiben
+  function fields(d) {
+    const i = +d.dataset.i, q = items[i].q, box = d.querySelector(".grid"), dv = q.type === "dividend";
+    box.innerHTML = ["type", "date", "name", "isin", ...(dv ? ["amount"] : ["shares", "price"]), "fee", "tax"].map(k => `<label>${NAMES[k]}${k === "type" ? `<select data-k="type">${Object.entries(TYPE).map(([v, l]) => `<option value="${v}"${v === q.type ? " selected" : ""}>${l}</option>`).join("")}</select>` : `<input data-k="${k}" ${k === "date" ? 'type="date"' : ["name", "isin"].includes(k) ? "" : 'inputmode="decimal"'} value="${esc(typeof q[k] === "number" ? inp(q[k]) : q[k])}">`}</label>`).join("");
+  }
+  const out = $("#iOut");
+  out.addEventListener("toggle", e => { if (e.target.matches("details")) { const x = items[+e.target.dataset.i]; x.open = e.target.open; if (x.open && !e.target.querySelector("label")) fields(e.target); } }, true);
+  out.addEventListener("input", e => {
+    const i = +(e.target.dataset.i ?? e.target.closest("details")?.dataset.i), x = items[i], k = e.target.dataset.k; if (!x) return; fail("");
+    x.touched = true;
+    if (!k) { x.on = e.target.checked; return; }
+    x.q[k] = ["type", "date", "name"].includes(k) ? e.target.value : k === "isin" ? e.target.value.trim().toUpperCase() : num(e.target.value);
+    if (k === "type") fields(e.target.closest("details"));
+    $("#ih" + i).innerHTML = head(x);
+  });
+  function addCSV(text, src) {
+    const r = E.readTransactions(text);
+    if (r.error) { failed.push(`${src}: ${r.error}`); return; }
+    for (const q of r.rows) items.push({ q, src, hints: [] });
+    if (r.skipped.length) { const by = {}; r.skipped.forEach(s => (by[s.why] ||= []).push(s.line)); notes.push(`${src}: ${r.skipped.length} Zeilen übersprungen. ` + Object.entries(by).slice(0, 8).map(([w, l]) => `${w} (Zeile ${l.slice(0, 4).join(", ")}${l.length > 4 ? " …" : ""})`).join("; ")); }
+  }
+  async function read(list) {
+    if (working || !list.length) return; working = true; fail(""); show();
+    for (const f of list) {
+      if (!$("#iOut")) return;
+      try {
+        const buf = await f.slice(0, 5).arrayBuffer(), isPdf = decode(buf).startsWith("%PDF");
+        if (isPdf) { const d = Broker.parseDoc(await pdfText(f)); if (d.error) failed.push(`${f.name}: ${d.error}`); else { const { type, date, isin, name, shares, price, amount, fee, tax, cls, hints } = d; items.push({ q: { type, date, isin, name, shares, price, amount, fee, tax, cls }, src: f.name, hints }); } }
+        else addCSV(decode(await f.arrayBuffer()), f.name);
+      } catch (e) { failed.push(`${f.name}: ${e?.name === "PasswordException" ? "Das PDF ist passwortgeschützt." : "Die Datei ließ sich nicht lesen."}`); }
+    }
+    working = false; if ($("#iOut") !== out) return; mark(); show();
+  }
+  $("#iFile").onchange = async e => { const l = [...e.target.files]; e.target.value = ""; await read(l); };
+  const drop = $("#iDrop"); drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); }; drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); read([...e.dataTransfer.files]); };
+  $("#iText").oninput = e => { items = items.filter(x => x.src !== "Eingefügter Text"); failed = failed.filter(x => !x.startsWith("Eingefügter Text")); notes = notes.filter(x => !x.startsWith("Eingefügter Text")); if (e.target.value.trim()) addCSV(e.target.value, "Eingefügter Text"); mark(); show(); };
+  if ($("#iPf")) { if (S.active !== "all") $("#iPf").value = S.active; $("#iPf").onchange = () => { mark(); show(); }; }
+}
 const toCSV = () => { const q = s => `"${String(s).replace(/"/g, '""')}"`, n = v => String(v || 0).replace(".", ","); return ["Datum;Typ;ISIN;Name;Klasse;Stück;Kurs;Betrag;Gebühr;Steuer;Währung", ...E.sortTx(C.tx).map(t => { const a = S.assets[t.asset]; return [t.date, TYPE[t.type], q(a.isin), q(a.name), a.cls, n(t.shares), n(t.price), n(t.type === "dividend" ? t.amount : +(t.shares * t.price).toFixed(2)), n(t.fee), n(t.tax), "EUR"].join(";"); })].join("\n"); };
 function give(title, name, text, type) {
   if (!framed) { const a = document.createElement("a"), u = URL.createObjectURL(new Blob([text], { type })); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); return; }
@@ -297,7 +364,7 @@ const ACT = {
   "tx-new": v => S.demo ? ask("Eigenes Depot starten", "Du siehst gerade das Beispieldepot. Für eigene Buchungen wird es entfernt.", "Eigenes Depot starten", () => { wipe(); commit(); txDialog(); }) : txDialog(null, v),
   "tx-edit": v => txDialog(S.tx.find(t => t.id === v)), "tx-del": v => { const next = S.tx.filter(t => t.id !== v); if (oversold(next).length > oversold(S.tx).length) return fail("Ohne diesen Kauf wäre ein späterer Verkauf nicht gedeckt. Lösche zuerst den Verkauf."); dlg.close(); undoable("Buchung gelöscht.", () => { S.tx = next; }); },
   asset: v => assetDialog(v), close: () => dlg.close(), fetch: () => fetchPrices(),
-  csv: () => S.demo ? ask("Eigenes Depot starten", "Für den Import wird das Beispieldepot entfernt.", "Eigenes Depot starten", () => { wipe(); commit(); csvDialog(); }) : csvDialog(),
+  csv: () => S.demo ? ask("Eigenes Depot starten", "Für den Import wird das Beispieldepot entfernt.", "Eigenes Depot starten", () => { wipe(); commit(); importDialog(); }) : importDialog(),
   "csv-out": () => give("Buchungen als CSV", "depotbuch-buchungen.csv", "\uFEFF" + toCSV(), "text/csv"),
   backup: () => give("Sicherung", `depotbuch-${E.iso(E.today())}.json`, JSON.stringify({ ...S, settings: { ...S.settings, key: "" } }), "application/json"),
   copy: async () => { const t = $("#gText"); try { await navigator.clipboard.writeText(t.value); toast("Kopiert."); } catch { t.select(); toast("Bitte mit Strg+C kopieren."); } },

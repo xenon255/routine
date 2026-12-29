@@ -1,4 +1,4 @@
-// Ausführen mit: node --test depot/
+// Ausführen mit: node --test (im Ordner depot)
 const { test } = require("node:test"), assert = require("node:assert/strict");
 const E = require("./engine.js");
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} ≠ ${b}`);

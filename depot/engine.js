@@ -160,7 +160,7 @@
   // ---- CSV ----
   function parseCSV(text) {
     text = text.replace(/^\uFEFF/, "");
-    const head = text.split(/\r?\n/, 1)[0];
+    const head = text.split(/\r?\n/, 20).reduce((a, b) => b.split(/[;\t,]/).length > a.split(/[;\t,]/).length ? b : a, "");
     const sep = [";", "\t", ","].map(c => [head.split(c).length, c]).sort((a, b) => b[0] - a[0])[0][1];
     const rows = []; let row = [], cell = "", q = false;
     for (let i = 0; i < text.length; i++) {
@@ -176,12 +176,12 @@
   }
   const COLS = {
     date: ["date", "datum", "datetime", "buchungsdatum"], type: ["type", "typ", "art", "buchungstyp"],
-    shares: ["shares", "stück", "stueck", "anteile", "anzahl", "quantity"], price: ["price", "kurs", "preis", "stückpreis"],
-    amount: ["amount", "betrag", "wert", "bruttobetrag"], fee: ["fee", "fees", "gebühr", "gebühren"], tax: ["tax", "taxes", "steuer", "steuern"],
-    isin: ["identifier", "isin", "symbol", "wkn"], name: ["holdingname", "name", "wertpapier", "wertpapiername", "bezeichnung", "holding"],
-    cls: ["assettype", "klasse", "anlageklasse"], currency: ["currency", "währung"]
+    shares: ["shares", "nominale", "stück", "stueck", "anteile", "anzahl", "quantity"], price: ["price", "kurs", "preis", "stückpreis"],
+    amount: ["amount", "betrag", "bruttobetrag", "wert", "wert eur", "gesamt"], fee: ["fee", "fees", "gebühr", "gebühren", "provision", "transaktionskosten", "transaktionskosten und/oder", "transaktionsgebühren", "autofx gebühr"], tax: ["tax", "taxes", "steuer", "steuern"],
+    isin: ["identifier", "isin", "symbol", "wkn"], name: ["holdingname", "name", "wertpapier", "wertpapiername", "bezeichnung", "holding", "produkt", "product", "description"],
+    cls: ["assettype", "asset_class", "klasse", "anlageklasse"], currency: ["currency", "währung"], status: ["status"]
   };
-  const TYPES = { buy: ["buy", "kauf", "transferin", "einlieferung", "sparplan"], sell: ["sell", "verkauf", "transferout", "auslieferung"], dividend: ["dividend", "dividende", "ausschüttung", "distribution"] };
+  const TYPES = { buy: ["buy", "kauf", "transferin", "einlieferung", "sparplan", "savingsplan", "savingsplanexecution"], sell: ["sell", "verkauf", "transferout", "auslieferung"], dividend: ["dividend", "dividende", "ausschüttung", "distribution"] };
   const CLS = { security: "Aktie", stock: "Aktie", aktie: "Aktie", etf: "ETF", fund: "Fonds", fonds: "Fonds", crypto: "Krypto", krypto: "Krypto", bond: "Anleihe", anleihe: "Anleihe", commodity: "Rohstoff", rohstoff: "Rohstoff" };
   function parseDate(s) {
     s = s.trim(); let y, m, d, x;
@@ -193,33 +193,51 @@
   }
   // Liefert { rows: [{date,type,shares,price,amount,fee,tax,isin,name,cls}], skipped: [{line,why}] }
   function readTransactions(text, now = today()) {
-    const all = parseCSV(text), skipped = [], rows = [];
+    const file = parseCSV(text), skipped = [], rows = [];
+    // Manche Banken stellen der Tabelle Kontodaten voran: Kopfzeile suchen
+    const low = r => r.map(h => h.trim().toLowerCase()), h0 = file.slice(0, 20).findIndex(r => { const l = low(r); return COLS.date.some(c => l.includes(c)) && [...COLS.type, ...COLS.shares].some(c => l.includes(c)); });
+    const all = file.slice(Math.max(0, h0));
     if (all.length < 2) return { rows, skipped, error: "Die Datei enthält keine Buchungszeilen." };
-    const head = all[0].map(h => h.trim().toLowerCase()), col = {};
+    const head = low(all[0]), col = {};
     for (const k in COLS) { const hit = COLS[k].find(a => head.includes(a)); if (hit) col[k] = head.indexOf(hit); }
-    const miss = ["date", "type"].filter(k => !(k in col));
-    if (miss.length || !("isin" in col || "name" in col)) return { rows, skipped, error: "Es fehlen Spalten. Nötig sind Datum, Typ und ISIN oder Name." };
+    // Ohne Typ-Spalte (z. B. Degiro) zeigt das Vorzeichen der Stückzahl Kauf oder Verkauf
+    if (!("date" in col) || !("type" in col || "shares" in col) || !("isin" in col || "name" in col)) return { rows, skipped, error: "Es fehlen Spalten. Nötig sind Datum, Typ und ISIN oder Name." };
     const nums = ["shares", "price", "amount", "fee", "tax"].filter(k => k in col);
     const comma = all.slice(1).some(r => nums.some(k => /,\d*$/.test((r[col[k]] || "").trim())));
     const num = s => { s = (s || "").replace(/[\s€']/g, ""); if (!s) return 0; return Number(comma ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "")); };
+    const typeOf = r => { if (!("type" in col)) return num(r[col.shares]) < 0 ? "sell" : num(r[col.shares]) > 0 ? "buy" : undefined; const raw = (r[col.type] || "").trim().toLowerCase().replace(/[\s_-]/g, ""); return Object.keys(TYPES).find(k => TYPES[k].includes(raw)); };
+    // Dateien aus Kontosicht führen Käufe negativ; dort sind gezahlte Steuern ebenfalls negativ
+    const cash = head.includes("account_type") || "type" in col && all.slice(1).some(r => typeOf(r) === "buy" && num(r[col.amount]) < 0);
+    const unit = (r, k) => k in col && !head[col[k] + 1] ? (r[col[k] + 1] || "").trim().toUpperCase() : "";
     all.slice(1).forEach((r, i) => {
       const g = k => k in col ? (r[col[k]] || "").trim() : "", bad = why => skipped.push({ line: i + 2, why });
-      const date = parseDate(g("date")), raw = g("type").toLowerCase().replace(/[\s_-]/g, "");
-      const type = Object.keys(TYPES).find(k => TYPES[k].includes(raw));
+      const date = parseDate(g("date")) || parseDate(g("date").replace(/^(\d\d)-(\d\d)-(\d{4})/, "$1.$2.$3")), type = typeOf(r);
       if (!date) return bad("Datum nicht lesbar");
       if (dn(date) > now) return bad("Datum liegt in der Zukunft");
+      if (/cancel|reject|expired|stornier|pending|offen/i.test(g("status"))) return bad("nicht ausgeführt");
       if (!type) return bad(`Typ „${g("type")}“ wird nicht unterstützt`);
       if (g("currency") && g("currency").toUpperCase() !== "EUR") return bad(`Währung ${g("currency")}: nur EUR wird importiert`);
       const isin = g("isin").toUpperCase(), name = g("name") || isin;
       if (!name) return bad("ISIN und Name fehlen");
       let shares = Math.abs(num(g("shares"))), price = num(g("price")), amount = Math.abs(num(g("amount")));
-      const fee = Math.abs(num(g("fee"))), tax = num(g("tax"));
+      const fee = Math.abs(num(g("fee"))); let tax = num(g("tax"));
+      if (cash && tax < 0) tax = -tax;
       if (![shares, price, amount, fee, tax].every(Number.isFinite)) return bad("Zahl nicht lesbar");
+      const pu = unit(r, "price"), au = unit(r, "amount");
+      if (pu && pu !== "EUR") { if (au !== "EUR" || !amount) return bad(`Währung ${pu}: kein Eurobetrag vorhanden`); price = 0; }
+      if (type === "dividend" && num(g("amount")) < 0 && cash) return void rows.push({ undo: true, line: i + 2, date, isin, amount });
       if (type === "dividend") { amount = amount || shares * price; if (!amount) return bad("Betrag fehlt"); shares = 0; price = 0; }
       else { if (!shares) return bad("Stückzahl fehlt"); price = price || amount / shares; if (!(price >= 0)) return bad("Kurs ungültig"); amount = 0; }
       rows.push({ date, type, shares, price, amount, fee, tax, isin, name, cls: CLS[g("cls").toLowerCase()] || "Aktie" });
     });
-    return { rows, skipped };
+    // Stornierte Ausschüttung hebt die letzte gleich hohe derselben ISIN auf
+    const out = [];
+    for (const q of rows) {
+      if (!q.undo) { out.push(q); continue; }
+      const k = out.findLastIndex(p => p.type === "dividend" && p.isin === q.isin && Math.abs(p.amount - q.amount) < .005);
+      if (k >= 0) out.splice(k, 1); else skipped.push({ line: q.line, why: "Storno ohne passende Dividende" });
+    }
+    return { rows: out, skipped };
   }
 
   root.Engine = { dn, iso, today, sortTx, inflow, outflow, Book, validate, pricePoints, series, twr, xirr, period, monthly, drawdown, forecast, parseCSV, readTransactions };

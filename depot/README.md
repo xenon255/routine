@@ -5,14 +5,14 @@ Portfolio-Tracker für Aktien, ETFs, Fonds und Krypto. Reines HTML, CSS und Java
 - **Übersicht:** Depotwert, Einstand, Rendite je Zeitraum, Positionen, Aufteilung
 - **Dividenden:** Monate im Jahresvergleich, Hochrechnung für zwölf Monate
 - **Analyse:** Monatsrenditen, größter Rückgang, Gewinnbeiträge
-- **Buchungen:** Kauf, Verkauf, Dividende, CSV-Import und -Export
+- **Buchungen:** Kauf, Verkauf, Dividende, Import aus PDF und CSV, CSV-Export
 - **Daten:** mehrere Depots, Sicherung, Kursabruf
 
 ## Starten
 
 `python3 -m http.server` in diesem Ordner, dann `http://localhost:8000`. Auf GitHub Pages liegt die App unter `/depot/`.
 
-Tests: `node --test engine.test.js`
+Tests: `node --test`
 
 ## Rechenweise
 
@@ -24,6 +24,16 @@ Tests: `node --test engine.test.js`
 ## Kurse
 
 CoinGecko (Krypto, ohne Schlüssel) und Twelve Data (Aktien und ETFs, eigener Schlüssel). Fremdwährungen werden zum Tageskurs in Euro umgerechnet. Alternativ Kurse von Hand eintragen.
+
+## Import vom Broker
+
+Gelesen wird im Browser, es wird nichts hochgeladen. Vor der Übernahme zeigt eine Liste alle Buchungen zum Prüfen und Korrigieren.
+
+- **PDF** (`broker.js`): Kauf-, Verkaufs- und Dividendenabrechnungen, auf Deutsch und teils auf Englisch. Der Parser sucht nach Beschriftungen statt nach festen Vorlagen und prüft Endbetrag, Abzüge und Kurs gegeneinander. Passt etwas nicht, ist der Beleg markiert und nicht vorausgewählt.
+- **CSV** (`engine.js`): Spalten werden am Namen erkannt, auch mit vorangestellten Kontodaten.
+- Nicht unterstützt: eingescannte PDFs, Anleihen mit Nennwert, Stornos als PDF, Kapitalmaßnahmen, Kontoauszüge.
+
+PDFs liest [pdf.js](https://mozilla.github.io/pdf.js/) 4.10.38 (Apache-2.0, `vendor/`).
 
 ## Grenzen
 
