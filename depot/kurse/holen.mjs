@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const BASIS = "https://mfs.deutsche-boerse.com/api/", TAGE = 40, BLOCK = 8, BUDGET = 8 * 6e4;
+const BASIS = "https://mfs.deutsche-boerse.com/api/", TAGE = 40, BLOCK = 8, BUDGET = 12 * 6e4, MAX = 200;
 // Quelle mit ihren Handelszeiten in UTC (Sommer- und Winterzeit abgedeckt)
 const QUELLEN = { DETR: ["06:55", "17:05"], DGAT: ["05:25", "21:05"], DFRA: ["05:55", "21:05"] };
 export const leer = () => ({ kurse: { v: 1, stand: "", tag: "", quellen: {}, k: {} }, verlauf: { v: 1, tage: [], k: {} } });
@@ -47,6 +47,17 @@ function abschliessen({ kurse, verlauf }) {
   for (const i in kurse.k) if (kurse.k[i][1] < d - 60 * 1440) delete kurse.k[i]; // seit zwei Monaten kein Umsatz
 }
 
+// Die Börse lässt von GitHub aus nur rund 30 Dateien je Minute zu. Bei großem Rückstand bleiben
+// die jüngsten Minuten und die Schlussauktion vollständig, dazwischen wird gleichmäßig ausgedünnt.
+export function ausduennen(auftrag, max = MAX) {
+  if (auftrag.length <= max) return auftrag;
+  const ende = {}; for (const a of auftrag) if (!(ende[a.q] > a.zeit)) ende[a.q] = a.zeit;
+  const minuten = z => Date.parse(z + "Z") / 6e4, wichtig = a => minuten(ende[a.q]) - minuten(a.zeit) < 15 || a.q === "DETR" && /T1[56]:3[5-7]$/.test(a.zeit);
+  const muss = new Set(auftrag.filter(wichtig)), rest = auftrag.filter(a => !muss.has(a)), platz = Math.max(0, max - muss.size), schritt = rest.length / Math.max(1, platz);
+  for (let i = 0; i < platz && i * schritt < rest.length; i++) muss.add(rest[Math.floor(i * schritt)]);
+  return auftrag.filter(a => muss.has(a));
+}
+
 const warte = ms => new Promise(r => setTimeout(r, ms));
 let pause = 0; // bis dahin ruhen alle Abrufe, wenn der Server bremst
 async function hole(url) {
@@ -63,7 +74,7 @@ async function main(ordner) {
   mkdirSync(ordner, { recursive: true });
   const s = leer(), lade = n => { try { const j = JSON.parse(readFileSync(join(ordner, n + ".json"), "utf8")); if (j.v === 1) s[n] = j; } catch (e) { if (e.code !== "ENOENT") console.warn(`${n}.json unlesbar, beginne neu`); } };
   lade("kurse"); lade("verlauf");
-  const auftrag = [], fehler = [];
+  let auftrag = []; const fehler = [];
   const beginn = Date.now(), start = new Date(beginn - 864e5).toISOString().slice(0, 16);
   for (const [q, [von, bis]] of Object.entries(QUELLEN)) try {
     const liste = JSON.parse(await hole(`${BASIS}${q}-posttrade`)).CurrentFiles, ab = s.kurse.quellen[q] || start;
@@ -71,6 +82,7 @@ async function main(ordner) {
   } catch (e) { fehler.push(`${q}: ${e.message}`); }
   if (fehler.length === Object.keys(QUELLEN).length) throw Error(fehler.join("; "));
   auftrag.sort((a, b) => a.zeit < b.zeit ? -1 : a.zeit > b.zeit ? 1 : 0);
+  const alle = auftrag.length; auftrag = ausduennen(auftrag); if (auftrag.length < alle) console.log(`Rückstand: ${auftrag.length} von ${alle} Dateien ausgewählt`);
   const stopp = new Set(); let n = 0;
   for (let i = 0; i < auftrag.length; i += BLOCK) {
     if (Date.now() - beginn > BUDGET) { console.log(`Zeitbudget erreicht, ${auftrag.length - i} Dateien folgen im nächsten Lauf`); break; }

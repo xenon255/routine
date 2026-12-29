@@ -13,8 +13,10 @@ const CLASSES = ["Aktie", "ETF", "Fonds", "Krypto", "Anleihe", "Rohstoff"], uid 
 const num = s => { s = String(s).trim().replace(/[\s€]/g, ""); if (!s) return 0; return Number(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s); };
 const inp = v => v ? String(v).replace(".", ",") : "";
 
+const VENUES = { TRADEGATE: "Tradegate", GETTEX: "gettex", XETR: "Xetra", FWB: "Frankfurt" };
+
 /* ---------- Zustand ---------- */
-const blank = () => ({ v: 1, auto: 1, active: "all", portfolios: [{ id: "p1", name: "Mein Depot" }], assets: {}, tx: [], settings: { key: "", method: "fifo" } });
+const blank = () => ({ v: 1, auto: 1, active: "all", portfolios: [{ id: "p1", name: "Mein Depot" }], assets: {}, tx: [], settings: { key: "", method: "fifo", tv: false, tvx: "TRADEGATE" } });
 // Prüft fremde Daten (Import, Speicher) Feld für Feld, übernimmt nur Bekanntes
 function clean(d) {
   if (!d || d.v !== 1 || !Array.isArray(d.tx) || !Array.isArray(d.portfolios) || !d.portfolios.length || typeof d.assets !== "object") throw Error("Das ist keine Depotbuch-Sicherung.");
@@ -32,7 +34,7 @@ function clean(d) {
     return { id: id(t.id), pf: t.pf, asset: t.asset, type: t.type, date: t.date, shares: fin(t.shares), price: fin(t.price), amount: fin(t.amount), fee: fin(t.fee), tax: fin(t.tax) };
   });
   s.active = s.portfolios.some(p => p.id === d.active) ? d.active : "all";
-  s.settings = { key: String(d.settings?.key || ""), method: d.settings?.method === "avg" ? "avg" : "fifo" };
+  s.settings = { key: String(d.settings?.key || ""), method: d.settings?.method === "avg" ? "avg" : "fifo", tv: d.settings?.tv === true, tvx: VENUES[d.settings?.tvx] ? d.settings.tvx : "TRADEGATE" };
   if (d.demo) s.demo = true;
   if (d.fetched) s.fetched = fin(d.fetched);
   return s;
@@ -163,6 +165,7 @@ function data(el) {
   <section><div class="wrap two"><div class="stackv"><h2>Kurse</h2>${framed ? `<p class="mut">In dieser Vorschau sind Kursabrufe gesperrt. Kurse kannst du in der Detailansicht jeder Position von Hand eintragen.</p>` : `<p>${auto} ${auto === 1 ? "Position läuft" : "Positionen laufen"} automatisch über Börsenkurse, ${live} über andere Quellen.</p>
     <p class="mut sm">Aktien und ETFs bekommen den letzten Kurs von Xetra, Tradegate oder Börse Frankfurt, mindestens 15 Minuten verzögert. Die App lädt dafür die Kursliste aller Wertpapiere, niemand erfährt also, welche du besitzt. Krypto kommt von CoinGecko; dort sind die Namen deiner Coins sichtbar, nicht die Mengen.</p>
     <p class="mut sm">Datenquelle: Deutsche Börse AG, verzögerte Handelsdaten.</p>
+    <label class="check"><input type="checkbox" id="tv"${S.settings.tv ? " checked" : ""}><span>Kursdiagramme von TradingView laden. TradingView erfährt dabei, welches Wertpapier du gerade ansiehst, aber nicht deine Stückzahlen.</span></label>
     <details><summary>Twelve Data als weitere Quelle</summary><label style="margin-top:10px">Schlüssel<input id="key" type="password" autocomplete="off" value="${esc(S.settings.key)}"></label></details>
     <div class="acts" style="justify-content:start"><button data-act="fetch">Kurse jetzt abrufen</button></div><p class="mut sm">${feedText()}</p>`}</div>
   <div class="stackv"><h2>Berechnung</h2><label>Einstandswert bei Verkäufen<select id="method"><option value="fifo">FIFO: zuerst gekauft, zuerst verkauft</option><option value="avg">Durchschnittskurs</option></select></label><p class="mut sm">Deutsche Depotbanken rechnen nach FIFO. Alle Beträge sind in Euro.</p></div></div></section>
@@ -242,7 +245,7 @@ function finder(box, changed) {
   }
   function list() {
     const q = $("#wQ"); q.setAttribute("aria-expanded", String(!!hits.length)); if (cur >= 0) q.setAttribute("aria-activedescendant", "w" + cur); else q.removeAttribute("aria-activedescendant");
-    $("#wOut").innerHTML = (hits.length ? `<ul class="hits" id="wL" role="listbox" aria-label="Treffer">${hits.map((w, i) => `<li role="option" id="w${i}" data-i="${i}" aria-selected="${i === cur}"><b>${esc(w.name)}</b><span>${px(w)}</span><small>${[w.cls, w.isin, w.sym, w.region].filter(Boolean).map(esc).join(" · ")}</small></li>`).join("")}</ul>` : "") + (note ? `<p class="mut sm" role="status" style="margin-top:6px">${esc(note)}</p>` : "")
+    $("#wOut").innerHTML = (hits.length ? `<ul class="hits" id="wL" role="listbox" aria-label="Treffer">${hits.map((w, i) => `<li role="option" id="w${i}" data-i="${i}" aria-selected="${i === cur}"><b>${esc(w.name)}</b><span>${px(w)}</span><small>${[w.cls, w.isin, W.zeigen(w.sym), w.region].filter(Boolean).map(esc).join(" · ")}</small></li>`).join("")}</ul>` : "") + (note ? `<p class="mut sm" role="status" style="margin-top:6px">${esc(note)}</p>` : "")
       + (q.value.trim().length > 1 && !framed ? `<p style="margin-top:8px"><button type="button" id="wC">In Kryptowährungen suchen</button></p>` : "");
     box.querySelectorAll("li").forEach(l => l.onclick = () => choose(hits[+l.dataset.i])); if ($("#wC")) $("#wC").onclick = coins;
   }
@@ -254,7 +257,7 @@ function finder(box, changed) {
   }
   function choose(w) {
     run++; pick = { ...w }; const old = known(w), q = quote(w.isin);
-    box.innerHTML = `<div class="card"><div class="head"><div><b>${esc(w.name)}</b><br><span class="mut sm">${[w.cls, w.isin && "ISIN " + w.isin, w.sym].filter(Boolean).map(esc).join(" · ")}</span>${q ? `<br><span class="sm">${F.px.format(q.p)} <span class="mut">${when(q.ms)}</span></span>` : w.coin ? "" : `<br><span class="mut sm">Derzeit kein Börsenkurs vorhanden</span>`}</div><button type="button" id="wX">Ändern</button></div>
+    box.innerHTML = `<div class="card"><div class="head"><div><b>${esc(w.name)}</b><br><span class="mut sm">${[w.cls, w.isin && "ISIN " + w.isin, W.zeigen(w.sym)].filter(Boolean).map(esc).join(" · ")}</span>${q ? `<br><span class="sm">${F.px.format(q.p)} <span class="mut">${when(q.ms)}</span></span>` : w.coin ? "" : `<br><span class="mut sm">Derzeit kein Börsenkurs vorhanden</span>`}</div><button type="button" id="wX">Ändern</button></div>
       ${old ? `<p class="mut sm">Dieses Wertpapier ist schon in deinem Depot, die Buchung wird dort ergänzt.</p>` : `<div class="grid">${picks("w", w)}</div>`}</div>`;
     $("#wX").onclick = () => { const n = w.name; search(n); $("#wQ").focus(); $("#wQ").select(); changed(null); };
     if (!old) { $("#wSec").onchange = e => pick.sector = e.target.value; $("#wReg").onchange = e => pick.region = e.target.value; }
@@ -339,7 +342,8 @@ function assetDialog(id) {
   const marks = txs.filter(t => t.type !== "dividend").map(t => ({ i: E.dn(t.date) - first, up: t.type === "buy", label: `${TYPE[t.type]}: ${F.n.format(t.shares)} Stück zu ${F.px.format(t.price)}` }));
   open(a.name, `<p class="mut sm">${[a.isin, a.cls, a.sector, a.region].filter(Boolean).map(esc).join(", ")}${pts.length ? `` : ""}</p>
     ${pts.length ? `<p class="now"><b>${F.px.format(pts.at(-1)[1])}</b>${pts.at(-2)?.[1] ? ` <span class="${clp(pts.at(-1)[1] / pts.at(-2)[1] - 1)}">${sgn(pts.at(-1)[1] / pts.at(-2)[1] - 1, pct)}</span>` : ""}<span class="mut sm">${stamp(a, pts.at(-1)[0])}</span></p>` : ""}
-    ${n > 1 ? `<svg class="chart low" id="ac" tabindex="0" role="img" aria-label="Kursverlauf mit Käufen und Verkäufen"></svg><p class="mut sm"><span class="up">▲</span> Kauf &nbsp; <span class="down">▼</span> Verkauf</p>` : ""}
+    <section id="hist" class="hist" aria-label="Kursentwicklung"></section>
+    ${n > 1 ? `<h3>Deine Käufe und Verkäufe</h3><svg class="chart low" id="ac" tabindex="0" role="img" aria-label="Kursverlauf mit Käufen und Verkäufen"></svg><p class="mut sm"><span class="up">▲</span> Kauf &nbsp; <span class="down">▼</span> Verkauf</p>` : ""}
     ${x ? `<dl class="kpis">${kpi("Wert", eur(x.value), F.n.format(x.shares) + " Stück")}${kpi("Kursgewinn", sgn(x.gain, eur), sgn(x.gainPct, pct), cl(x.gain))}${kpi("Realisiert", sgn(x.realized, eur))}${kpi("Dividenden", eur(x.dividends))}</dl>` : ""}
     <h3>Kurs eintragen</h3><div class="grid"><label>Datum<input id="aDay" type="date" max="${E.iso(E.today())}" value="${E.iso(E.today())}"></label><label>Kurs in €<input id="aPrice" inputmode="decimal" placeholder="leer lassen, wenn unverändert"></label></div>
     <h3>Stammdaten</h3><div class="grid"><label>Name<input id="aName" maxlength="120" value="${esc(a.name)}"></label><label>ISIN<input id="aIsin" value="${esc(a.isin)}"></label><label>Klasse<select id="aCls">${CLASSES.map(c => `<option${c === a.cls ? " selected" : ""}>${c}</option>`).join("")}</select></label>${picks("a", a)}</div>
@@ -363,7 +367,78 @@ function assetDialog(id) {
   $("#aSrc").value = a.src; const sync = () => { const v = $("#aSrc").value; $("#aSymL").hidden = v === "manual" || v === "boerse"; $("#aSym").placeholder = v === "gecko" ? "z. B. bitcoin" : "z. B. AAPL oder SAP:XETR"; }; $("#aSrc").onchange = sync; sync();
   // Neue ISIN: Sektor, Region und Klasse gleich aus dem Verzeichnis übernehmen
   $("#aIsin").oninput = async e => { const v = e.target.value.trim().toUpperCase(); if (!W.isinOk(v)) return; await directory().catch(() => {}); const w = W.isin(v); if (!w || !$("#aIsin")) return; $("#aSec").value = w.sector; $("#aReg").value = w.region; $("#aCls").value = w.cls; };
+  history($("#hist"), a);
   if (n > 1) lineChart($("#ac"), { lines: [{ name: "Kurs", data: daily, color: "var(--s1)", area: 1 }], start: first, fmt: v => F.px.format(v), axis: v => F.eur0.format(v), marks });
+}
+
+/* ---------- Kursentwicklung: Tag, Woche, Monat, Jahr, gesamt ---------- */
+function history(box, a) {
+  const here = () => dlg.open && box.isConnected;
+  if (S.demo) { box.remove(); return; }
+  if (framed) { box.innerHTML = `<h3>Kursentwicklung</h3><p class="mut sm">In dieser Vorschau gesperrt, in der App im Browser sichtbar.</p>`; return; }
+  if (a.src === "gecko" && a.symbol) return coinHistory(box, a, here);
+  if (!W.isinOk(a.isin)) { box.innerHTML = `<h3>Kursentwicklung</h3><p class="mut sm">Trage unten die ISIN ein, dann erscheint hier das Kursdiagramm.</p>`; return; }
+  directory().then(() => {
+    if (!here()) return;
+    const sym = W.kuerzel(a.isin), none = `<h3>Kursentwicklung</h3><p class="mut sm">Für dieses Wertpapier ist kein Diagramm mit Tag, Woche, Monat und Jahr verfügbar.</p>`;
+    if (!sym) { box.innerHTML = none; return; }
+    const draw = () => {
+      if (!S.settings.tv) {
+        box.innerHTML = `<h3>Kursentwicklung</h3><div class="card"><p class="sm">Tag, Woche, Monat, Jahr und gesamter Verlauf kommen als Diagramm von TradingView. Der Anbieter erfährt dabei, welches Wertpapier du ansiehst, aber nicht deine Stückzahlen.</p><div><button type="button" id="hOk">Diagramme laden</button></div></div>`;
+        $("#hOk").onclick = () => { S.settings.tv = true; save(); draw(); }; return;
+      }
+      const dark = matchMedia("(prefers-color-scheme:dark)").matches, cfg = { symbols: [[`${S.settings.tvx}:${sym}|12M`]], chartOnly: false, width: "100%", height: "100%", colorTheme: dark ? "dark" : "light", isTransparent: true, showVolume: false, hideDateRanges: false, hideSymbolLogo: true, scaleMode: "Normal", changeMode: "price-and-percent", chartType: "area", dateRanges: ["1d|1", "1w|15", "1m|60", "12m|1D", "all|1W"] };
+      box.innerHTML = `<div class="head"><h3>Kursentwicklung</h3><label class="inline">Börse<select id="hX">${Object.entries(VENUES).map(([k, v]) => `<option value="${k}"${k === S.settings.tvx ? " selected" : ""}>${v}</option>`).join("")}</select></label></div>
+        <iframe title="Kursdiagramm ${esc(a.name)} von TradingView" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" src="https://www.tradingview-widget.com/embed-widget/symbol-overview/?locale=de_DE#${esc(encodeURIComponent(JSON.stringify(cfg)))}"></iframe>
+        <p class="mut sm">Kurse von TradingView, verzögert. „Alle“ reicht bis zum Beginn der Aufzeichnung an dieser Börse. Fehlt das Wertpapier, wähle eine andere Börse.</p>`;
+      $("#hX").onchange = e => { S.settings.tvx = e.target.value; save(); draw(); $("#hX").focus(); };
+    };
+    draw();
+  }).catch(() => { if (here()) box.innerHTML = `<h3>Kursentwicklung</h3><p class="mut sm">Gerade nicht verfügbar, bitte prüfe die Verbindung.</p>`; });
+}
+// Coinbase führt für diese Coins lange Euro-Reihen; CoinGecko gibt ohne Schlüssel nur ein Jahr heraus
+const EURCOINS = { bitcoin: "BTC", ethereum: "ETH", solana: "SOL", ripple: "XRP", cardano: "ADA", litecoin: "LTC", dogecoin: "DOGE", polkadot: "DOT", chainlink: "LINK", "bitcoin-cash": "BCH", stellar: "XLM", "avalanche-2": "AVAX", uniswap: "UNI" };
+const coinCache = {};
+async function coinbase(id) {
+  const day = 864e5, all = [], step = 290 * day; let end = Date.now(), leer = 0;
+  // Von heute rückwärts, vier Fenster zugleich, bis vor dem Handelsstart nichts mehr kommt
+  while (leer < 2 && end > Date.UTC(2014, 0, 1)) {
+    const w = [0, 1, 2, 3].map(i => end - i * step); end -= 4 * step;
+    const r = await Promise.all(w.map(e => getJSON(`https://api.exchange.coinbase.com/products/${id}-EUR/candles?granularity=86400&start=${new Date(e - step).toISOString()}&end=${new Date(e).toISOString()}`)));
+    for (const x of r) if (x.length) { leer = 0; all.push(...x); } else leer++;
+  }
+  return [...new Map(all.map(x => [x[0] * 1000, x[4]])).entries()].filter(x => x[1] > 0).sort((a, b) => a[0] - b[0]);
+}
+function coinHistory(box, a, here) {
+  const R = [["1T", "Tag", "seit gestern"], ["1W", "Woche", "in einer Woche"], ["1M", "Monat", "in einem Monat"], ["1J", "Jahr", "in einem Jahr"], ["MAX", "Gesamt", ""]], id = a.symbol;
+  let c = coinCache[id]; if (!c || Date.now() - c.at > 5 * 6e4) c = coinCache[id] = { at: Date.now(), d: {}, err: {} };
+  let cur = "1J"; const money = v => (Math.abs(v) >= 1 ? F.eur : F.px).format(v), big = v => Math.abs(v) < 10 ? pct(v) : nf({ style: "percent", maximumFractionDigits: 0 }).format(v);
+  const paint = () => {
+    if (!here()) return;
+    box.innerHTML = `<h3>Kursentwicklung</h3><div class="spans" role="group" aria-label="Zeitraum">${R.map(([k, l]) => { const p = c.d[k], g = p && p.at(-1)[1] / p[0][1] - 1; return `<button type="button" data-k="${k}" aria-pressed="${k === cur}">${l}<small class="${p ? clp(g) : ""}">${p ? sgn(g, big) : c.err[k] ? "–" : "…"}</small></button>`; }).join("")}</div>`;
+    const p = c.d[cur];
+    if (p) {
+      const d = p.at(-1)[1] - p[0][1], g = p.at(-1)[1] / p[0][1] - 1, date = new Date(p[0][0]).toLocaleDateString("de-DE");
+      box.insertAdjacentHTML("beforeend", `<p><b class="${cl(d)}">${sgn(d, money)} (${sgn(g, big)})</b> <span class="mut sm">${cur === "MAX" ? `seit ${date}, dem Beginn der verfügbaren Kurse` : R.find(r => r[0] === cur)[2]}</span></p><svg class="chart low" id="hc" tabindex="0" role="img" aria-label="Kursverlauf ${R.find(r => r[0] === cur)[1]}: ${sgn(g, pct)}"></svg><p class="mut sm">Quelle: CoinGecko${cur === "MAX" && EURCOINS[id] ? " und Coinbase" : ""}</p>`);
+      lineChart($("#hc"), { lines: [{ name: "Kurs", data: p.map(x => x[1]), color: "var(--s1)", area: 1 }], times: p.map(x => x[0]), fmt: money, axis: v => Math.max(...p.map(x => x[1])) < 10 ? F.eur.format(v) : F.eur0.format(v) });
+    } else box.insertAdjacentHTML("beforeend", `<p class="mut sm">${c.err[cur] ? "Dieser Zeitraum ist gerade nicht abrufbar. Bitte in einer Minute noch einmal öffnen." : "Verlauf wird geladen …"}</p>`);
+    box.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { cur = b.dataset.k; paint(); box.querySelector(`[data-k="${cur}"]`).focus(); });
+  };
+  const gecko = async (days, ...keys) => {
+    try { const p = (await getJSON(`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}/market_chart?vs_currency=eur&days=${days}`)).prices.filter(x => x[1] > 0); if (p.length < 2) throw 0;
+      for (const [k, d] of keys) c.d[k] = d ? p.filter(x => x[0] >= p.at(-1)[0] - d * 864e5) : p; }
+    catch { for (const [k] of keys) c.err[k] = 1; }
+    paint();
+  };
+  paint(); if (c.run) { c.run.then(paint); return; }
+  c.run = (async () => {
+    await gecko(365, ["1J"]);
+    await Promise.all([gecko(30, ["1M"], ["1W", 7]), gecko(1, ["1T"]), (async () => {
+      try { const p = EURCOINS[id] ? await coinbase(EURCOINS[id]) : []; if (p.length > 370) c.d.MAX = p; else if (c.d["1J"]) c.d.MAX = c.d["1J"]; else c.err.MAX = 1; } catch { c.err.MAX = 1; }
+      paint();
+    })()]);
+    if (Object.keys(c.err).length) delete coinCache[id];
+  })();
 }
 
 /* ---------- Import (CSV und PDF) ---------- */
@@ -528,7 +603,7 @@ dlg.addEventListener("submit", e => { e.preventDefault(); submit?.(); });
 dlg.addEventListener("close", () => { hideTip(); if (!dlg.open) { dlg.innerHTML = ""; if (dirty) { dirty = false; render(); } } });
 $("#pf").onchange = e => { S.active = e.target.value; if (!S.demo) save(); compute(); render(); };
 $("#view").addEventListener("input", e => { if (e.target.id === "q") { ui.q = e.target.value; ledgerRows(); } });
-$("#view").addEventListener("change", e => { if (e.target.id === "method") { S.settings.method = e.target.value; commit(); } if (e.target.id === "key") { S.settings.key = e.target.value.trim(); save(); } });
+$("#view").addEventListener("change", e => { if (e.target.id === "tv") { S.settings.tv = e.target.checked; save(); } if (e.target.id === "method") { S.settings.method = e.target.value; commit(); } if (e.target.id === "key") { S.settings.key = e.target.value.trim(); save(); } });
 addEventListener("hashchange", () => { render(); scrollTo(0, 0); });
 
 compute(); render();

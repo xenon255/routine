@@ -48,7 +48,10 @@ for art in ("equities", "etfs"):
             continue
         name = re.sub(r"\s+", " ", re.sub(r"\s*\(publ\)", "", d[0]["name"])).strip()[:120]
         h = sorted((r for r in rs if r["exchange"] in HEIMAT), key=lambda r: rang(HEIMAT, r))
-        kuerzel = list(dict.fromkeys(r["symbol"].split(".")[0] for r in d[:1] + h[:1] if len(r["symbol"].split(".")[0]) < 8))
+        # Erst das deutsche Kürzel (oder "-"), dann das der Heimatbörse
+        kurz = lambda r: r["symbol"].split(".")[0]
+        kuerzel = [next((kurz(r) for r in d if len(kurz(r)) < 8), "-")]
+        kuerzel += [kurz(r) for r in h[:1] if len(kurz(r)) < 8 and kurz(r) not in kuerzel]
         if art == "equities":
             cls, region = "Aktie", LAND.get(d[0]["country"], "")
             rg = {"Mega Cap": 9, "Large Cap": 7, "Mid Cap": 4, "Small Cap": 2}.get(d[0]["market_cap"], 0)

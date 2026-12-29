@@ -94,9 +94,14 @@ summary{cursor:pointer}
 .hits li[aria-selected=true],.hits li:hover{background:var(--soft)}.hits b{font-weight:600}.hits small{grid-column:1/-1;color:var(--mut);font-size:13px}
 .card{background:var(--soft);border-radius:10px;padding:14px;display:grid;gap:12px}.card .head{margin:0;align-items:start;flex-wrap:nowrap}
 .fresh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.hist{padding:0;display:grid;gap:10px}.hist .head{margin:0}.hist iframe{border:0;width:100%;height:380px;display:block}
+.spans{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}.spans button{padding:6px 4px;border-color:transparent;background:none;font-size:15px}.spans small{display:block;font-weight:500;font-size:13px;color:var(--mut)}.spans small.up{color:var(--up)}.spans small.down{color:var(--down)}.spans [aria-pressed=true]{background:var(--soft);border-color:var(--line)}
+.inline{display:flex;align-items:center;gap:8px}.inline select{width:auto}
+.check{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;align-items:start}.check input{width:22px;height:22px;margin:0;accent-color:var(--s1)}
 .mob{display:none}
 @media(max-width:640px){
  .mob{display:inline}
+ .spans{gap:2px}.spans button{padding-inline:1px;font-size:14px}.spans small{font-size:12px}
  .bar{flex-wrap:nowrap;gap:8px}.logo{font-size:17px;flex:none}.bar select{flex:0 1 auto;padding-inline:8px}.bar .primary{flex:none;padding-inline:10px;font-size:15px}nav{gap:18px}.seg button{padding-inline:9px}
  .chart{height:230px}
  .hold thead{display:none}.hold tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding-block:12px;border-bottom:1px solid var(--line)}

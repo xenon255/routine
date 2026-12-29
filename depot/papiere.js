@@ -22,6 +22,9 @@
   }
   const isin = i => nach.get(i) || null, name = n => namen.get(norm(n)) || null;
 
+  // Erstes Kürzel ist das deutsche; „-“ steht für „keines bekannt“
+  const kuerzel = i => { const s = (nach.get(i)?.sym || "").split(" ")[0]; return s === "-" ? "" : s; }, zeigen = s => String(s || "").replace(/^- ?/, "");
+
   // Treffer nach Güte: ISIN, Kürzel, Namensanfang, Wortanfang, Wortteil. `kurse` hebt gehandelte Papiere nach oben.
   function suche(q, kurse = {}, max = 8) {
     const roh = q.trim().toUpperCase().replace(/\s/g, ""), n = norm(q); if (n.length < 2) return [];
@@ -45,6 +48,6 @@
     const cls = /etf|etc/i.test(t) ? "ETF" : /fund/i.test(t) ? "Fonds" : /bond|note/i.test(t) ? "Anleihe" : "Aktie";
     return { isin: i, name: nm.slice(0, 120), sym: String(x.listing?.ticker || ""), cls, sector: cls === "Anleihe" ? "Anleihen" : "", region: cls === "Aktie" ? LAENDER[x.company?.country || x.security.country] || "" : "" };
   }
-  root.Papiere = { SEKTOREN, REGIONEN, LAENDER, isinOk, laden, suche, isin, name, ausKennung };
+  root.Papiere = { SEKTOREN, REGIONEN, LAENDER, isinOk, laden, suche, isin, name, kuerzel, zeigen, ausKennung };
   if (typeof module !== "undefined") module.exports = root.Papiere;
 })(typeof window !== "undefined" ? window : globalThis);
