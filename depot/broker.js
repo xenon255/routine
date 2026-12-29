@@ -38,10 +38,69 @@
   const NET = /endbetrag|ausmachender betrag|gesamtbetrag|^\s*gesamt\b|^\s*total\b|zu ihren (lasten|gunsten)|zu (lasten|gunsten)\s+konto|^\s*wert\s+\d\d\.\d\d\.\d{4}|zu(lasten|gunsten)\s+konto|^(belastung|gutschrift|debit|credit)\s+[-+\d]|kontobelastung|belastung ihres|gutschrift ihres/i;
   const GROSS = /(^|\s)\**kurswert\b|marktwert|handelswert/i;
 
+  /* Scalable Capital: festes Layout, deutsch oder englisch.
+     Gibt null zurück, wenn der Beleg nicht diesem Aufbau folgt; dann übernimmt die allgemeine Erkennung. */
+  function scalable(lines) {
+    if (!lines.some(l => /scalable capital/i.test(l))) return null;
+    const r2 = v => Math.round(v * 100) / 100, iso = d => d.split(".").reverse().join("-"), N = "([+-]?[\\d.,]+)", hints = [];
+    const no = [[/^(vorabpauschale|preliminary lump.{0,12})$/i, "Vorabpauschalen sind keine Buchung im Depot und werden nicht übernommen."], [/^(steuerneuberechnung|steuererstattung|tax recalculation)/i, "Steuerkorrekturen werden nicht übernommen."],
+      [/^(reklassifizierung|reclassification)/i, "Reklassifizierungen werden nicht übernommen. Bitte die ursprüngliche Dividende von Hand anpassen."], [/^(kontoauszug|cash account statement|rechnungsabschluss)/i, "Das ist ein Kontoauszug. Für viele Buchungen auf einmal eignet sich der CSV-Export der Transaktionen."]];
+    for (const [re, why] of no) if (lines.slice(0, 25).some(l => re.test(l))) return { error: why };
+    if (/storno|stornierung|cancellation/i.test(lines.slice(0, 25).join("\n"))) return { error: "Stornierungen werden nicht übernommen. Bitte die ursprüngliche Buchung löschen." };
+    const stop = lines.findIndex(l => /^(ermittlung steuer|calculation of tax)/i.test(l)), body = stop < 0 ? lines : lines.slice(0, stop);
+    const isinAt = body.findIndex(l => /\b[A-Z]{2}[A-Z0-9]{9}\d\b/.test(l) && isinOk(l.match(/\b[A-Z]{2}[A-Z0-9]{9}\d\b/)[0])), isin = isinAt < 0 ? "" : body[isinAt].match(/\b[A-Z]{2}[A-Z0-9]{9}\d\b/)[0];
+    const val = l => { const m = l.match(new RegExp(N + "\\s*EUR\\s*$")); return m ? { v: num(m[1], false), neg: m[1][0] === "-" } : null; };
+    const label = re => { const l = body.findLast(x => re.test(x) && val(x)); return l ? val(l) : null; };
+    const net = label(/^(belastung|gutschrift|total|gesamtbetrag|debit|credit)\s+[+-]?[\d.,]+ EUR$/i);
+    const taxes = body.filter(l => /^(steuern|ausländische quellensteuer|quellensteuer|finanztransaktions\S*|taxes|foreign withholding tax|withholding tax|financial transaction tax(es)?)\s+[+-]?[\d.,]+ EUR$/i.test(l)).map(val);
+    let type, date, name, shares, gross, unitOk;
+
+    const at = body.findIndex(l => /^(kauf|verkauf|buy|sell)\s.+\s[\d.,]+ (stk|pcs?)\.\s/i.test(l));
+    if (at >= 0) {
+      const m = body[at].match(/^(\S+)\s+(.+?)\s+([\d.,]+) (?:stk|pcs?)\.\s+([\d.,]+) ([A-Z]{3})\s+([\d.,]+) EUR$/i);
+      if (!m) return null;
+      type = /^(kauf|buy)$/i.test(m[1]) ? "buy" : "sell"; const en = /pcs?\./i.test(body[at]);
+      const n = x => en ? Number(x.replace(/,/g, "")) : num(x);
+      shares = n(m[3]); gross = n(m[6]); const price = n(m[4]);
+      // Lange Namen laufen bis zur ISIN in der nächsten Zeile weiter
+      name = [m[2], ...(isinAt > at && isinAt - at < 4 ? body.slice(at + 1, isinAt) : [])].join(" ");
+      if (isinAt > at) { const pre = body[isinAt].slice(0, body[isinAt].indexOf(isin)).trim(); if (pre && !/isin/i.test(pre)) name += " " + pre; }
+      unitOk = m[5] === "EUR" && Math.abs(shares * price - gross) <= shares * .5 * 10 ** -Math.max(2, (m[4].split(/[.,]/).pop() || "").length) + .011;
+      const d = body.map(l => l.match(/^(?:ausführung|execution)\s+(\d\d\.\d\d\.\d{4})/i)).find(Boolean); date = d ? iso(d[1]) : "";
+    } else {
+      const title = lines.slice(0, 25).find(l => /^(dividende?|ausschüttung|distribution|zinszahlung|interest payment|kapitalrückzahlung|return of capital|laufzeitende|knock.?out|maturity)$/i.test(l));
+      const g = l => body.map(x => x.match(l)).find(Boolean), nm = g(/^(?:berechtigtes ?wertpapier|entitled ?security)\s+(.+)/i) || g(/^(?:berechtigtes|entitled)\s+(?!anzahl|quantity)(.*[a-z].*)/i), en = !!g(/^entitled/i) && !g(/^berechtigte/i);
+      const mv = g(/^(\d\d\.\d\d\.\d{4}) (\d\d\.\d\d\.\d{4}) (?:gutschrift|credit)\s+([\d.,]+) ([A-Z]{3})\s+([\d.,]+)\s+([\d.,]+) EUR$/i);
+      if (!title || !nm || !mv) return null;
+      const n = x => en ? Number(x.replace(/,/g, "")) : num(x);
+      type = /laufzeitende|knock|maturity/i.test(title) ? "sell" : "dividend"; name = nm[1]; shares = n(mv[5]); gross = n(mv[6]); date = iso(mv[2]);
+      if (type === "sell") date = iso([mv[1], mv[2]].sort((a, b) => iso(a) < iso(b) ? -1 : 1)[0]);
+      const fx = g(/^(?:[A-Z]{3} ?\/ ?EUR|EUR ?\/ ?[A-Z]{3})\s+([\d.,]+)$/), rate = mv[4] === "EUR" ? 1 : fx ? Number(fx[1].replace(",", ".")) : 0;
+      // Der Betrag je Stück ist gerundet, daher nur grobe Gegenprobe
+      const per = n(mv[3]), dec = (mv[3].split(/[.,]/)[1] || "").length;
+      unitOk = rate > 0 && Math.abs(shares * per / rate - gross) <= shares * .5 * 10 ** -dec / rate + .011 + gross * .001;
+      if (/kapitalrück|return of capital/i.test(title)) hints.push("Kapitalrückzahlung, wird als Dividende gebucht");
+      if (type === "sell") hints.push(`${title}, wird als Verkauf gebucht`);
+    }
+    if (!isin) hints.push("ISIN nicht gefunden");
+    if (!date) hints.push("Datum nicht gefunden");
+    if (!net) return { ...finish(), hints: [...hints, "Endbetrag nicht gefunden"] };
+    // Beim Kauf erhöhen Abzüge den Betrag, sonst mindern sie ihn; Plus heißt dort Erstattung
+    const tax = r2(taxes.reduce((t, x) => t + (type === "buy" ? (x.neg ? -x.v : x.v) : x.neg ? x.v : -x.v), 0)), fee = r2((type === "buy" ? net.v - gross : gross - net.v) - tax);
+    const feeAt = body.findIndex(l => /ordergeb|order fee/i.test(l)), stated = feeAt < 0 ? 0 : [body[feeAt], body[feeAt - 1], body[feeAt + 1]].map(l => (l || "").match(/[+-]?\d+[.,]\d\d(?!\d)/)).filter(Boolean).map(m => Math.abs(num(m[0].replace(/^[+-]/, ""), false)))[0] || 0;
+    if (Math.abs(fee - stated) > .011 || !unitOk) hints.push("Beträge passen nicht zusammen");
+    return finish(tax, Math.max(0, fee));
+    function finish(tax = 0, fee = 0) {
+      const d = type === "dividend"; name = name.replace(/\s+/g, " ").trim();
+      return { type, date, isin, name: name.slice(0, 120), shares: d ? 0 : shares, price: d ? 0 : +(gross / shares).toFixed(6), amount: d ? gross : 0, fee, tax, net: net ? net.v : null, cls: /\betf\b|ucits|\((acc|dist)\)|ishares|xtrackers|vanguard|amundi/i.test(name) ? "ETF" : "Aktie", hints, held: shares };
+    }
+  }
+
   function parseDoc(text) {
     const lines = text.replace(/\u00a0/g, " ").split(/\r?\n/).map(l => l.trim().replace(/\s+/g, " ")).filter(Boolean), all = lines.join("\n");
     const bad = error => ({ error });
     if (all.replace(/\s/g, "").length < 40) return bad("Kein Text enthalten. Vermutlich ist das PDF eingescannt.");
+    const sc = scalable(lines); if (sc) return sc;
     if (/storno|stornierung/i.test(lines.slice(0, 60).filter(l => !/bei stornierung|stornogeb/i.test(l)).join("\n"))) return bad("Stornierungen werden nicht übernommen. Bitte die ursprüngliche Buchung löschen.");
     if (/kontoauszug|account statement|umsatz(ü|u)bersicht|depotauszug|jahressteuerbescheinigung\s*\d{4}|vorabpauschale/i.test(lines.slice(0, 25).filter(l => l.length < 60).join("\n"))) return bad("Das ist keine einzelne Abrechnung. Für viele Buchungen auf einmal eignet sich der CSV-Export deines Brokers.");
     const D = /dividende|dividenden|aussch(ü|.)ttung|ertragsgutschrift|ertragsabrechnung|ertr(ä|.)gnis|fondsertr|ertragsthesaur|\bdividend\b/i, V = /verkauf|r(ü|.)cknahme|\bsell\b/i, K = /kauf|ausgabe (von|investment)|gekauft|\bround ?up\b|saveback|sparplanausf|\bbuy\b|^zeichnung/i;

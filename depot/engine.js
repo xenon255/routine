@@ -215,6 +215,7 @@
       if (!date) return bad("Datum nicht lesbar");
       if (dn(date) > now) return bad("Datum liegt in der Zukunft");
       if (/cancel|reject|expired|stornier|pending|offen/i.test(g("status"))) return bad("nicht ausgeführt");
+      if (/^(security ?transfer|securities transfer|corporate ?action|transfer)/i.test(g("type")) && num(g("shares"))) return bad(`„${g("type")}“ mit Stückzahl: bitte mit Einstandskurs von Hand erfassen`);
       if (!type) return bad(`Typ „${g("type")}“ wird nicht unterstützt`);
       if (g("currency") && g("currency").toUpperCase() !== "EUR") return bad(`Währung ${g("currency")}: nur EUR wird importiert`);
       const isin = g("isin").toUpperCase(), name = g("name") || isin;

@@ -31,6 +31,7 @@ Gelesen wird im Browser, es wird nichts hochgeladen. Vor der Übernahme zeigt ei
 
 - **PDF** (`broker.js`): Kauf-, Verkaufs- und Dividendenabrechnungen, auf Deutsch und teils auf Englisch. Der Parser sucht nach Beschriftungen statt nach festen Vorlagen und prüft Endbetrag, Abzüge und Kurs gegeneinander. Passt etwas nicht, ist der Beleg markiert und nicht vorausgewählt.
 - **CSV** (`engine.js`): Spalten werden am Namen erkannt, auch mit vorangestellten Kontodaten.
+- **Scalable Capital** hat eine eigene Erkennung für Kauf, Verkauf, Sparplan, Dividende, Zinszahlung, Laufzeitende und Knock-out sowie für den CSV-Export. Vorabpauschalen und Steuerkorrekturen werden abgelehnt.
 - Nicht unterstützt: eingescannte PDFs, Anleihen mit Nennwert, Stornos als PDF, Kapitalmaßnahmen, Kontoauszüge.
 
 PDFs liest [pdf.js](https://mozilla.github.io/pdf.js/) 4.10.38 (Apache-2.0, `vendor/`).
